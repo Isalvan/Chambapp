@@ -11,6 +11,7 @@ import type { DateFormat } from './automation';
 import type { Backend } from './backend';
 import type { HeraAction, HeraDayPlan } from './hera';
 import type { TaskSite } from './taskSites';
+import type { SyncRecipeKind } from './odooSyncRecipe';
 
 export type VaultStatus = 'signed-out' | 'none' | 'locked' | 'unlocked';
 
@@ -38,6 +39,7 @@ export type ExtensionState = {
   odooPermission: boolean;
   /** Task apps whose fields the user picked (Odoo's own included). */
   taskSites: TaskSite[];
+  odooSyncRecipes: Record<SyncRecipeKind, boolean>;
 };
 
 export type ProjectOption = { id: string; nombre: string; origen?: 'nube' | 'local' };
@@ -135,6 +137,8 @@ export type PopupRequest =
   | { type: 'recorder-pending'; tabId: number }
   /** Forgets how to log time on a site. */
   | { type: 'recipe-remove'; origin: string }
+  | { type: 'odoo-sync-recorder-start'; tabId: number; kind: SyncRecipeKind }
+  | { type: 'odoo-sync-recipe-remove'; kind: SyncRecipeKind }
   | { type: 'task-site-remove'; origin: string }
   | { type: 'queue-list' }
   | { type: 'queue-action'; requestId: string; action: QueueAction };

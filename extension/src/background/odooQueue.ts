@@ -268,6 +268,30 @@ export async function queueAction(requestId: string, action: QueueAction) {
 
 const attempts = new Map<string, Attempt>();
 let running = false;
+let syncing = false;
+
+/** Reserve Odoo for a synchronization; new submissions can queue and resume afterwards. */
+export async function whileOdooQueueIdle<T>(account: string, job: () => Promise<T>): Promise<T> {
+  if (syncing) throw new Error('Ya hay una sincronización de tareas en marcha.');
+  const queueBusy = () => new Error('Espera a que termine el envío de partes a Odoo.');
+  if (running || liveMarkings.size) throw queueBusy();
+  syncing = true;
+  try {
+    const queue = await readQueue();
+    if (
+      queue.some(
+        (item) =>
+          item.status === 'processing' ||
+          (item.status === 'pending' && itemAccount(item) === account),
+      )
+    )
+      throw queueBusy();
+    return await job();
+  } finally {
+    syncing = false;
+    void processQueue().catch(() => undefined);
+  }
+}
 
 /** Port opened by content/odoo-timesheet.js for one attempt. */
 export function handleAttemptPort(port: chrome.runtime.Port) {
@@ -324,7 +348,7 @@ function waitForLoad(tabId: number, timeout: number) {
  * Keeps the Odoo window focused (Odoo does not render in a background window) until
  * the returned function is called, the window closes or FOCUS_HOLD_MS passes.
  */
-function holdFocus(windowId: number | undefined): () => void {
+export function holdFocus(windowId: number | undefined, maxMs: number = FOCUS_HOLD_MS): () => void {
   if (windowId === undefined) return () => undefined;
   let stopped = false;
   const started = Date.now();
@@ -332,14 +356,14 @@ function holdFocus(windowId: number | undefined): () => void {
     stopped = true;
   };
   const tick = async () => {
-    if (stopped || Date.now() - started > FOCUS_HOLD_MS) return;
+    if (stopped || Date.now() - started > maxMs) return;
     try {
       const current = await chrome.windows.get(windowId);
       if (stopped) return;
       if (!current.focused)
         await chrome.windows.update(windowId, {
           focused: true,
-          ...(current.state === 'minimized' ? { state: 'normal' as const } : {}),
+          ...(current.state === 'minimized' ? { state: 'maximized' as const } : {}),
         });
     } catch {
       return; // The window is gone.
@@ -348,6 +372,22 @@ function holdFocus(windowId: number | undefined): () => void {
   };
   void tick();
   return stop;
+}
+
+/**
+ * Opens a URL in a new focused, maximized window. Some window managers ignore the state on
+ * creation, so it is set again once the window exists.
+ */
+export async function openLargeWindow(url: string) {
+  const window = await chrome.windows
+    .create({ url, type: 'normal', focused: true, state: 'maximized' })
+    .catch(() =>
+      // Without `state` (a browser that refuses it): at least a window in front.
+      chrome.windows.create({ url, type: 'normal', focused: true }).catch(() => undefined),
+    );
+  if (window?.id !== undefined && window.state !== 'maximized' && window.state !== 'fullscreen')
+    await chrome.windows.update(window.id, { state: 'maximized' }).catch(() => undefined);
+  return window;
 }
 
 async function closeWindow(item: QueueItem) {
@@ -480,10 +520,9 @@ async function runAttempt(item: QueueItem): Promise<void> {
       : taskPageKey(target.site.page, url) === target.taskKey);
   const script =
     target.kind === 'odoo' ? '/content/odoo-timesheet.js' : '/content/impute-runner.js';
-  // In front: Odoo does not finish rendering in a background window.
-  const window = await chrome.windows
-    .create({ url: item.request.odooUrl, type: 'normal', focused: true })
-    .catch(() => undefined);
+  // In front and maximized: Odoo does not finish rendering in a background window, and in
+  // a small one it switches to its mobile layout (other menus, other "Partes de horas").
+  const window = await openLargeWindow(item.request.odooUrl);
   const tabId = window?.tabs?.[0]?.id;
   if (tabId === undefined) return void (await fail(`No se pudo abrir ${appName}.`));
   try {
@@ -750,7 +789,7 @@ export async function clearSessionWork(account: string) {
 
 /** One request at a time, only for the signed-in account. */
 export async function processQueue() {
-  if (running) return;
+  if (running || syncing) return;
   running = true;
   try {
     for (;;) {

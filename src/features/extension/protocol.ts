@@ -22,6 +22,26 @@ export const MAX_ODOO_ENTRIES = 1000;
 
 export type OdooEntryRef = { id: string; version: number };
 
+export const ODOO_SYNC_CAPABILITY = 'odoo-sync';
+export type OdooSyncAction = 'import-assigned' | 'close-done';
+export type OdooSyncRequest = {
+  requestId: string;
+  userId: string;
+  generation: string | null;
+  action: OdooSyncAction;
+};
+export type OdooSyncProgress =
+  | { phase: 'preparing' }
+  | { phase: 'listing'; page: number }
+  | { phase: 'reviewing'; current: number; total: number };
+export type OdooSyncResult = {
+  imported: string[];
+  existing: number;
+  closed: string[];
+  errors: { task: string; message: string }[];
+  error: string;
+};
+
 /** One timesheet line to create in Odoo for a group of entries of one task and day. */
 export type OdooRequest = {
   requestId: string;
@@ -46,7 +66,7 @@ export type OdooRequest = {
  * (Plan 11). Only a tab of the same account with its local data open answers.
  */
 export type LocalOperation =
-  | { kind: 'listar' }
+  | { kind: 'listar'; odooSync?: boolean }
   | {
       kind: 'crear-tarea';
       tarea: {
@@ -61,6 +81,7 @@ export type LocalOperation =
       };
     }
   | { kind: 'crear-proyecto'; nombre: string }
+  | { kind: 'completar-tarea-odoo'; taskId: string; version: number }
   | { kind: 'cargar'; taskId: string; partIds: string[] }
   | { kind: 'imputar'; partes: OdooEntryRef[] };
 
@@ -100,6 +121,7 @@ export type AppMessage =
       data?: unknown;
     }
   | { source: typeof APP_SOURCE; type: 'send-odoo'; request: OdooRequest }
+  | ({ source: typeof APP_SOURCE; type: 'odoo-sync' } & OdooSyncRequest)
   | { source: typeof APP_SOURCE; type: 'queue-action'; requestId: string; action: QueueAction }
   | {
       source: typeof APP_SOURCE;
@@ -134,6 +156,18 @@ export type ExtensionMessage =
       })
   | { source: typeof EXTENSION_SOURCE; type: 'hera-requests-changed' }
   | { source: typeof EXTENSION_SOURCE; type: 'workspace-changed' }
+  | {
+      source: typeof EXTENSION_SOURCE;
+      type: 'odoo-sync-progress';
+      requestId: string;
+      progress: OdooSyncProgress;
+    }
+  | {
+      source: typeof EXTENSION_SOURCE;
+      type: 'odoo-sync-result';
+      requestId: string;
+      result: OdooSyncResult;
+    }
   | {
       source: typeof EXTENSION_SOURCE;
       type: 'local-request';
@@ -317,7 +351,7 @@ export function isLocalOperation(value: unknown): value is LocalOperation {
   if (!isRecord(value)) return false;
   switch (value.kind) {
     case 'listar':
-      return true;
+      return value.odooSync === undefined || typeof value.odooSync === 'boolean';
     case 'crear-tarea': {
       const task = value.tarea;
       return (
@@ -352,6 +386,8 @@ export function isLocalOperation(value: unknown): value is LocalOperation {
       );
     case 'imputar':
       return isEntryRefs(value.partes);
+    case 'completar-tarea-odoo':
+      return isUuid(value.taskId) && isVersion(value.version);
     default:
       return false;
   }
@@ -367,6 +403,13 @@ export function isAppMessage(value: unknown): value is AppMessage {
       isUuid(value.requestId) && typeof value.ok === 'boolean' && typeof value.error === 'string'
     );
   if (value.type === 'send-odoo') return isOdooRequest(value.request);
+  if (value.type === 'odoo-sync')
+    return (
+      isUuid(value.requestId) &&
+      isUuid(value.userId) &&
+      isNullableText(value.generation, 128) &&
+      (value.action === 'import-assigned' || value.action === 'close-done')
+    );
   if (value.type === 'queue-action')
     return (
       isUuid(value.requestId) &&
@@ -399,6 +442,35 @@ function isQueueSummaryItem(value: unknown): value is QueueSummaryItem {
     typeof value.status === 'string' &&
     queueStatuses.includes(value.status as QueueStatus) &&
     typeof value.error === 'string'
+  );
+}
+
+function isOdooSyncProgress(value: unknown): value is OdooSyncProgress {
+  if (!isRecord(value)) return false;
+  if (value.phase === 'preparing') return true;
+  if (value.phase === 'listing') return isVersion(value.page) && value.page > 0;
+  return (
+    value.phase === 'reviewing' &&
+    isVersion(value.current) &&
+    isVersion(value.total) &&
+    value.current <= value.total
+  );
+}
+
+function isOdooSyncResult(value: unknown): value is OdooSyncResult {
+  const titles = (list: unknown) =>
+    Array.isArray(list) && [...list].every((title) => isShortText(title, 600));
+  return (
+    isRecord(value) &&
+    titles(value.imported) &&
+    titles(value.closed) &&
+    isVersion(value.existing) &&
+    typeof value.error === 'string' &&
+    value.error.length <= 2048 &&
+    Array.isArray(value.errors) &&
+    [...value.errors].every(
+      (item) => isRecord(item) && isShortText(item.task, 600) && isShortText(item.message, 2048),
+    )
   );
 }
 
@@ -437,6 +509,10 @@ export function isExtensionMessage(value: unknown): value is ExtensionMessage {
       return true;
     case 'local-request':
       return isUuid(value.requestId) && isUuid(value.userId) && isLocalOperation(value.op);
+    case 'odoo-sync-progress':
+      return isUuid(value.requestId) && isOdooSyncProgress(value.progress);
+    case 'odoo-sync-result':
+      return isUuid(value.requestId) && isOdooSyncResult(value.result);
     case 'send-result':
       return (
         isUuid(value.requestId) && typeof value.ok === 'boolean' && typeof value.error === 'string'

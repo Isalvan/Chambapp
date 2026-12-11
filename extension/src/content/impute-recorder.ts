@@ -25,7 +25,11 @@ import type {
   ImputeValue,
 } from '../shared/imputeRecipe';
 import type { PopupResponse } from '../shared/messages';
-import { OVERLAY_CSS } from '../shared/overlayStyles';
+import {
+  createTeachingOverlay,
+  overlayButton as button,
+  overlayElement as el,
+} from '../shared/teachingOverlay';
 
 export type RecorderConfig = {
   /** App name ("Jira", "Odoo"). */
@@ -109,21 +113,13 @@ function typeInto(element: HTMLElement, value: string) {
 }
 
 function open(config: RecorderConfig) {
-  const host = document.createElement('chambapp-impute-recorder');
-  const root = host.attachShadow({ mode: 'closed' });
-  const style = document.createElement('style');
-  style.textContent = OVERLAY_CSS;
-  const box = document.createElement('div');
-  box.className = 'box';
-  const tag = document.createElement('div');
-  tag.className = 'tag';
-  box.append(tag);
-  const panel = document.createElement('div');
-  panel.className = 'panel';
-  panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-label', 'Chambapp: enseñar a imputar horas');
-  root.append(style, box, panel);
-  document.documentElement.append(host);
+  const {
+    host,
+    panel,
+    show,
+    header,
+    owns: own,
+  } = createTeachingOverlay('chambapp-impute-recorder', 'Chambapp: enseñar a imputar horas');
 
   const steps: ImputeStep[] = [];
   let dateFormat: DateFormat = config.dateFormat;
@@ -132,55 +128,7 @@ function open(config: RecorderConfig) {
   let hovered: Element | null = null;
   let saving = false;
 
-  const own = (event: Event) => event.composedPath().includes(host);
   const picking = () => step.kind === 'pick' && !step.chosen;
-
-  function el<K extends keyof HTMLElementTagNameMap>(
-    name: K,
-    attrs: { className?: string; text?: string } = {},
-    ...children: (Node | string)[]
-  ) {
-    const node = document.createElement(name);
-    if (attrs.className) node.className = attrs.className;
-    if (attrs.text !== undefined) node.textContent = attrs.text;
-    node.append(...children);
-    return node;
-  }
-  function button(text: string, onClick: () => void, variant = '') {
-    const node = el('button', { className: `b ${variant}`.trim(), text });
-    node.type = 'button';
-    node.addEventListener('click', onClick);
-    return node;
-  }
-  function show(element: Element | null, locked: boolean, label: string) {
-    if (!element) {
-      box.style.display = 'none';
-      return;
-    }
-    const rect = element.getBoundingClientRect();
-    box.style.display = 'block';
-    box.style.left = `${rect.left - 3}px`;
-    box.style.top = `${rect.top - 3}px`;
-    box.style.width = `${rect.width + 6}px`;
-    box.style.height = `${rect.height + 6}px`;
-    box.classList.toggle('locked', locked);
-    tag.textContent = label;
-    tag.style.top = rect.top < 30 ? `${rect.height + 6}px` : '-24px';
-  }
-  function header(text: string) {
-    const move = button('⇅', () => panel.classList.toggle('top'), 'move');
-    move.className = 'move';
-    move.title = 'Mover este cuadro arriba o abajo';
-    move.setAttribute('aria-label', 'Mover este cuadro arriba o abajo');
-    return el(
-      'div',
-      { className: 'head' },
-      el('span', { className: 'logo', text: 'C' }),
-      el('span', { className: 'brand', text: 'Chambapp' }),
-      el('span', { className: 'step', text }),
-      move,
-    );
-  }
   function stepList() {
     const list = el('ol', { className: 'steps' });
     for (const item of steps) list.append(el('li', { text: describeStep(item) }));

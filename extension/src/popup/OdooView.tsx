@@ -8,6 +8,74 @@ import { errorMessage } from '../shared/feedback';
 import { MAX_TASK_DESCRIPTION_LENGTH } from '../../../src/domain/taskDescription';
 import { formatFloatTime, normalizeOdooCode, parseFloatTime } from '../shared/odooTask';
 import { originPattern } from '../shared/patterns';
+import type { SyncRecipeKind } from '../shared/odooSyncRecipe';
+
+const syncLabels = {
+  assigned: {
+    teach: 'Enseñar a sincronizar mis tareas asignadas',
+    forget: 'Olvidar cómo sincronizar mis tareas asignadas',
+  },
+  closed: {
+    teach: 'Enseñar cómo se ve una tarea cerrada',
+    forget: 'Olvidar cómo se ve una tarea cerrada',
+  },
+};
+
+function SyncTeaching({
+  tabId,
+  saved,
+}: {
+  tabId: number;
+  saved: ExtensionState['odooSyncRecipes'];
+}) {
+  const [recipes, setRecipes] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function change(kind: SyncRecipeKind, forget: boolean) {
+    setBusy(true);
+    setError('');
+    try {
+      if (forget) setRecipes(await ask({ type: 'odoo-sync-recipe-remove', kind }));
+      else {
+        await ask({ type: 'odoo-sync-recorder-start', tabId, kind });
+        window.close();
+      }
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="stack stack--tight">
+      {(['assigned', 'closed'] as const).map((kind) => (
+        <div className="stack stack--tight" key={kind}>
+          <Button
+            id={`odoo-sync-teach-${kind}`}
+            variant="ghost"
+            icon="generate"
+            disabled={busy}
+            onClick={() => void change(kind, false)}
+          >
+            {syncLabels[kind].teach}
+          </Button>
+          {recipes[kind] ? (
+            <Button
+              id={`odoo-sync-forget-${kind}`}
+              variant="ghost"
+              icon="close"
+              disabled={busy}
+              onClick={() => void change(kind, true)}
+            >
+              {syncLabels[kind].forget}
+            </Button>
+          ) : null}
+        </div>
+      ))}
+      <ErrorText>{error}</ErrorText>
+    </div>
+  );
+}
 
 /** Origin of a web page (http/https), or null for browser pages, files… */
 function webOrigin(url: string | undefined | null): string | null {
@@ -545,6 +613,9 @@ export function OdooView({ state, tab }: { state: ExtensionState; tab: chrome.ta
           taught={!!state.taskSites.find((site) => site.origin === pageOrigin)?.imputation}
           onRemoved={() => setVersion((value) => value + 1)}
         />
+      ) : null}
+      {odooReady && pageOrigin === origin && tab?.id !== undefined ? (
+        <SyncTeaching key={origin} tabId={tab.id} saved={state.odooSyncRecipes} />
       ) : null}
       {!context?.detected && !pageOrigin ? (
         <Notice icon="external" title="Abre una tarea">

@@ -83,6 +83,31 @@ const input = (extra: Partial<ImportInput> = {}): ImportInput => ({
   ...extra,
 });
 
+test('automatic imports deduplicate again after choosing a project and before creating a task', async () => {
+  const repository = fakeRepository();
+  const importTask = createImporter(repository);
+  const result = await importTask(
+    input({
+      choice: 'automatic',
+      beforeWrite: async () => {
+        await repository.createTask(
+          {
+            proyecto_id: 'p1',
+            titulo: 'Created meanwhile',
+            odoo_id: 'T9',
+            odoo_url: null,
+            estimacion_minutos: null,
+            descripcion: null,
+          },
+          'user-a',
+        );
+      },
+    }),
+  );
+  assert.equal(result.kind, 'existing');
+  assert.equal(repository.tasks.length, 1);
+});
+
 test('two simultaneous imports of the same Odoo task create it once', async () => {
   const repository = fakeRepository();
   const importTask = createImporter(repository);

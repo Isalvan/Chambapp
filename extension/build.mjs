@@ -81,6 +81,8 @@ const contentScripts = [
   'odoo-timesheet',
   'impute-recorder',
   'impute-runner',
+  'odoo-sync-recorder',
+  'odoo-sync-runner',
   'autofill-page',
 ].map((name) =>
   build({

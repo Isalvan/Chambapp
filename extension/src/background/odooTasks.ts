@@ -8,6 +8,7 @@ import {
   suggestProject,
 } from '../shared/odooTask';
 import type { DetectedTask } from '../shared/odooTask';
+import { assignedTaskCode } from '../shared/odooSync';
 import type { TabContext } from '../shared/messages';
 import {
   MAX_TASK_DESCRIPTION_LENGTH,
@@ -30,17 +31,24 @@ const cloudUser = (account: string) => (account.startsWith('nube:') ? account.sl
  * Projects and tasks kept in the browser (cloud edition), from an open Chambapp tab
  * (null: none answered, or a local installation, which keeps everything in its database).
  */
-async function localData(account: string): Promise<LocalList | null> {
+async function localData(account: string, appTabId?: number): Promise<LocalList | null> {
   const userId = cloudUser(account);
   if (!userId) return null;
   try {
-    const data = await askApp<LocalList>(userId, { kind: 'listar' }, 4_000);
-    if (!data || !Array.isArray(data.proyectos) || !Array.isArray(data.tareas)) return null;
+    const data = await askApp<LocalList>(
+      userId,
+      appTabId === undefined ? { kind: 'listar' } : { kind: 'listar', odooSync: true },
+      4_000,
+      appTabId,
+    );
+    if (!data || !Array.isArray(data.proyectos) || !Array.isArray(data.tareas))
+      throw new Error('Chambapp no devolvió las tareas locales.');
     return {
       proyectos: data.proyectos.map((row) => ({ ...row, origen: 'local' as const })),
       tareas: data.tareas.map((row) => ({ ...row, origen: 'local' as const })),
     };
-  } catch {
+  } catch (cause) {
+    if (appTabId !== undefined) throw cause;
     return null;
   }
 }
@@ -219,27 +227,64 @@ export async function tabContext(tabId: number): Promise<TabContext> {
 
 // Reads include the data kept in the browser when a Chambapp tab can give it; a task
 // goes where its project lives and a new project where the user's preference says.
-let lastLocal: LocalList | null = null;
 const importTask = createImporter<Project, Task>({
-  loadProjects: async (userId) => {
-    lastLocal = await localData(userId);
-    return allProjects(userId, lastLocal);
+  loadProjects,
+  loadTasks: loadTasksForSync,
+  loadWorkspace: async (account, appTabId) => {
+    const local = await localData(account, appTabId);
+    const [tasks, projects] = await Promise.all([
+      allTasks(account, local),
+      allProjects(account, local),
+    ]);
+    return { tasks, projects };
   },
-  loadTasks: async (userId) => allTasks(userId, lastLocal ?? (await localData(userId))),
-  createProject: async (name, account) => {
+  createProject: async (name, account, appTabId) => {
     const userId = cloudUser(account);
     if (!userId || (await loadStorageMode(account)) === 'nube') return createProject(name, account);
-    const created = await askApp<Project>(userId, { kind: 'crear-proyecto', nombre: name });
+    const created = await askApp<Project>(
+      userId,
+      { kind: 'crear-proyecto', nombre: name },
+      undefined,
+      appTabId,
+    );
     return { ...created, origen: 'local' };
   },
-  createTask: async (task, account) => {
+  createTask: async (task, account, project, appTabId) => {
     const userId = cloudUser(account);
-    const local = lastLocal?.proyectos.some((project) => project.id === task.proyecto_id);
-    if (!local || !userId) return createTask(task, account);
-    const created = await askApp<Task>(userId, { kind: 'crear-tarea', tarea: task });
+    if (project.origen !== 'local' || !userId) return createTask(task, account);
+    const created = await askApp<Task>(
+      userId,
+      { kind: 'crear-tarea', tarea: task },
+      undefined,
+      appTabId,
+    );
     return { ...created, origen: 'local' };
   },
 });
+
+export async function loadTasksForSync(account: string, appTabId?: number) {
+  return allTasks(account, await localData(account, appTabId));
+}
+
+export async function importAssigned(
+  account: string,
+  appTabId: number,
+  task: DetectedTask,
+  beforeWrite: () => Promise<void>,
+) {
+  const detected = trimmed(task, { origin: task.origin, recordId: task.recordId });
+  return importTask({
+    userId: account,
+    appTabId,
+    detected,
+    title: detected.title,
+    choice: 'automatic',
+    allowPossibleDuplicate: false,
+    code: assignedTaskCode(detected),
+    descripcion: cleanTaskDescription(detected.description),
+    beforeWrite,
+  });
+}
 
 export async function importDetected(input: {
   tabId: number;

@@ -45,6 +45,9 @@ La primera vez que entras (después de la configuración inicial) se abre un **t
 ### Tareas
 
 - **Tareas** (`/tareas`): estados (pendiente, en curso, completada), estimación y consumo, ID y enlace de Odoo, cronómetro, partes por jornada, notas asociadas y **notas temporales**: apuntes en texto plano dentro de la propia tarea (sin cifrar), que se pueden tachar y borrar.
+  - **Sincronizar tareas asignadas** importa las tareas nuevas de tu lista de Odoo. Primero enseña la lista, el filtro y, si la hay, la paginación desde la pestaña **Tareas** del icono de la extensión.
+  - **Cerrar tareas cerradas en Odoo** revisa las tareas de Chambapp enlazadas al Odoo configurado y las marca como completadas si Odoo muestra un estado de cierre. Puedes enseñarle otros estados a la extensión desde una ficha cerrada.
+  - Ambas acciones requieren la extensión conectada y una sesión abierta en Odoo. El resumen muestra qué cambió y qué fichas dieron error. [Configuración de Odoo en la extensión](extension.md#odoo)
 - **Proyectos y clientes** (`/proyectos`): presupuesto, archivo y, con datos en el navegador, mover un proyecto entre la nube y el navegador.
 
 ### Calendario (`/calendario`)

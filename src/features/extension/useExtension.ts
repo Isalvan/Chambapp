@@ -1,5 +1,12 @@
 import { createContext, useContext } from 'react';
-import type { OdooRequest, QueueAction, QueueSummaryItem, ReminderAction } from './protocol';
+import type {
+  OdooRequest,
+  OdooSyncAction,
+  QueueAction,
+  QueueSummaryItem,
+  ReminderAction,
+} from './protocol';
+import type { OdooSyncState } from './useOdooSync';
 import type { LedgerState, Reminder, ReminderScope } from '../../domain/reminders';
 import type { HeraRequestsSnapshot } from './heraRequests';
 import { tx, msg } from '../../i18n/tx.ts';
@@ -21,6 +28,11 @@ export type ExtensionStatus = {
   openTutorial: (options?: { download?: boolean }) => void;
   queue: QueueSummaryItem[];
   heraRequests: HeraRequestsSnapshot | null;
+  odooSync: {
+    supported: boolean;
+    state: OdooSyncState | null;
+    start: (action: OdooSyncAction) => void;
+  };
   send: (request: OdooRequest) => Promise<{ ok: boolean; error: string }>;
   act: (requestId: string, action: QueueAction) => Promise<{ ok: boolean; error: string }>;
   /** The connected extension shows the reminders as system notifications. */
@@ -50,6 +62,7 @@ const offline: ExtensionStatus = {
   openTutorial: () => {},
   queue: [],
   heraRequests: null,
+  odooSync: { supported: false, state: null, start: () => {} },
   send: async () => ({ ok: false, error: tx('La extensión de Chambapp no está disponible.') }),
   act: async () => ({ ok: false, error: tx('La extensión de Chambapp no está disponible.') }),
   reminders: false,

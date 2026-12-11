@@ -102,6 +102,13 @@ export async function createTask(
   return created;
 }
 
+export async function completeTask(id: string, version: number, account: string) {
+  const task = await command<Task>('editar_tarea', { id, version, estado: 'completada' }, account);
+  if (task.id !== id || task.estado !== 'completada')
+    throw new Error('Chambapp no confirmó el cierre de la tarea.');
+  return task;
+}
+
 /** Entries of a request, read again right before writing anything to Odoo. */
 export async function loadEntryRows(ids: string[], expectedUserId?: string): Promise<EntryRow[]> {
   const { user, client } = await requireSession(expectedUserId);

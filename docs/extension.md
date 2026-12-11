@@ -99,6 +99,26 @@ El acceso con correo y contraseña no necesita nada más. La extensión tiene su
 
 Icono → menú → **Ajustes** → «Dirección de Odoo» (por ejemplo `https://empresa.odoo.com`) → **Guardar y conceder permiso**. La extensión solo pide permiso para ese origen. Elige también el **formato de fecha** con el que tu Odoo muestra los partes (por defecto `dd/mm/aaaa`): se usa para escribir la fecha y comprobar la línea guardada. Para que Parte semanal pueda enviar, el enlace de Odoo de la tarea debe ser de ese mismo origen.
 
+#### Sincronizar tareas asignadas
+
+1. Abre en Odoo la lista de tareas desde la que sueles empezar. Antes de aplicar el filtro, abre el icono de Chambapp → **Tareas** → **Enseñar a sincronizar mis tareas asignadas**.
+2. Con el recuadro abierto, pulsa los filtros o favoritos que aplicas para ver tus tareas. Puedes enseñar hasta diez clics. Si tu favorito es **predeterminado** en Odoo, pasa directamente a **Elegir enlace de tarea**.
+3. Pulsa **Elegir enlace de tarea** y haz clic en el enlace que abre una ficha desde una tarjeta. Si la lista tiene varias páginas, pulsa **Elegir paginación** y señala **Siguiente** o **Cargar más**. Pulsa **Guardar**.
+4. En la pantalla **Tareas** de Chambapp, pulsa **Sincronizar tareas asignadas**. La extensión revisa hasta 50 páginas y para si la lista se repite o si el botón de paginación desaparece o se deshabilita.
+
+Chambapp omite las tareas que ya reconoce por ID o enlace, importa el título, ID, enlace, horas planificadas y descripción de las nuevas, y las asigna a un proyecto activo del mismo nombre (ignorando tildes y mayúsculas). Si hace falta, crea el proyecto con el nombre que muestra Odoo. Cuando la ficha no muestra proyecto, usa o crea **Odoo**.
+
+#### Cerrar tareas cerradas en Odoo
+
+En **Tareas** de Chambapp, pulsa **Cerrar tareas cerradas en Odoo** para revisar las fichas del Odoo configurado y marcar como completadas las tareas cerradas allí. Solo se revisan tareas con enlace de Odoo o ID de Odoo, que sigan pendientes o en curso y estén sin archivar.
+
+- En Odoo 17 y posteriores, la extensión lee el widget de estado (`.o_field_project_task_state_selection` o `[name="state"]`) y la etapa actual (`.o_statusbar_status .o_arrow_button_current`). Los textos de cierre por defecto son **hecho**, **hecha**, **cerrado**, **cerrada**, **done**, **cancelado**, **cancelada** y **canceled**.
+- Para usar otros textos o un elemento de estado distinto, abre una ficha cerrada en Odoo → icono de Chambapp → **Tareas** → **Enseñar cómo se ve una tarea cerrada**. Señala el estado actual y guarda los textos que significan cierre, uno por línea. Se propone el texto del estado elegido. La comparación ignora tildes, mayúsculas y diferencias de espacios.
+
+Las dos acciones usan tu sesión en la web de Odoo y abren una ventana maximizada y en primer plano (Odoo no termina de cargar en segundo plano y, en una ventana pequeña, cambia a su diseño de móvil), que la extensión cierra al terminar. No la cierres ni la minimices mientras trabaja. Puedes ver el progreso y el resumen con las tareas importadas o completadas y los errores por tarea. Si tienes datos locales del navegador bloqueados, desblóquealos para que Chambapp pueda incluirlos en la revisión. Si se está enviando un parte, espera a que termine.
+
+Las recetas se guardan por origen de Odoo en `chrome.storage.local`. Cada elemento elegido conserva el selector, su huella HTML y la ruta completa desde `<html>`, con todas las clases estables de cada nivel. La extensión compara esa ruta nivel a nivel para identificar los enlaces de todas las tarjetas, independientemente de su posición. Puedes volver a enseñar cada receta o borrarla con su botón **Olvidar…** en la pestaña **Tareas** del icono.
+
 ### Otras apps de tareas (Jira, Odoo o cualquier web)
 
 La extensión puede importar tareas de cualquier web, no solo de Odoo. Abre una tarea en esa web, pulsa el icono de Chambapp → pestaña **Tareas** → **Enseñar a Chambapp a leer esta página**. El navegador pide permiso solo para esa web y aparece un recuadro guiado: en cada paso haces clic en un dato de la tarea (nombre, proyecto, código, horas planificadas y descripción), ves lo que leerá Chambapp y pulsas **Sí, es esto** (o **Coger más** / **Coger menos** para ajustar lo resaltado, o **No aparece en esta página**). Al final pones nombre a la app y **Guardar**. Desde entonces, en las tareas de esa web el icono muestra `+`.
@@ -132,7 +152,7 @@ Con **Deshacer** se quita el último paso. Al final, **Guardar la receta**. Para
 npm run typecheck && npm run lint && npm test && npm run ext:build
 ```
 
-Los tests `tests/extension*.test.ts` cubren el protocolo app↔extensión, la cola (deduplicación, estados, recuperación tras interrupciones, revalidación), la detección de tareas de Odoo, la coincidencia de webs para rellenar, la importación sin duplicados y el redondeo del tiempo enviado.
+Los tests `tests/extension*.test.ts` cubren el protocolo app↔extensión, la cola (deduplicación, estados, recuperación tras interrupciones, revalidación), la detección de tareas de Odoo, las recetas de sincronización, la coincidencia de webs para rellenar, la importación sin duplicados y el redondeo del tiempo enviado.
 
 ### Prueba en navegador con un Odoo falso
 

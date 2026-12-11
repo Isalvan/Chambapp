@@ -5,7 +5,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../auth/useAuth';
-import { APP_SOURCE, REMINDERS_CAPABILITY, isExtensionMessage, lockedIds } from './protocol';
+import {
+  APP_SOURCE,
+  ODOO_SYNC_CAPABILITY,
+  REMINDERS_CAPABILITY,
+  isExtensionMessage,
+  lockedIds,
+} from './protocol';
 import type {
   AppMessage,
   ExtensionHello,
@@ -21,6 +27,7 @@ import { ExtensionTutorial } from './ExtensionTutorial';
 import { readTutorialStep } from './extensionDownload';
 import type { ExtensionStatus } from './useExtension';
 import { tx } from '../../i18n/tx';
+import { useOdooSync } from './useOdooSync';
 
 type Pending = Map<string, (result: { ok: boolean; error: string }) => void>;
 
@@ -51,6 +58,11 @@ export function ExtensionProvider({ children }: { children: ReactNode }) {
   > | null>(null);
   const pending = useRef<Pending>(new Map());
   const [reminderStates, setReminderStates] = useState<Record<string, LedgerState>>({});
+  const syncSupported = !!hello?.capabilities?.includes(ODOO_SYNC_CAPABILITY);
+  const odooSync = useOdooSync(
+    user?.id ?? null,
+    syncSupported && !!hello?.odooOrigin && hello.userId === user?.id,
+  );
 
   useEffect(() => {
     function askHeraRequests() {
@@ -113,7 +125,7 @@ export function ExtensionProvider({ children }: { children: ReactNode }) {
           void queryClient
             .invalidateQueries({ queryKey: ['workspace', user.id] })
             .catch(() => undefined);
-      } else {
+      } else if (message.type === 'send-result') {
         const resolve = pending.current.get(message.requestId);
         if (resolve) {
           pending.current.delete(message.requestId);
@@ -174,6 +186,7 @@ export function ExtensionProvider({ children }: { children: ReactNode }) {
         heraRequests.generation === dataGeneration()
           ? heraRequests
           : null,
+      odooSync: { supported: syncSupported, ...odooSync },
       send: (odooRequest: OdooRequest) =>
         request(odooRequest.requestId, {
           source: APP_SOURCE,
@@ -194,7 +207,7 @@ export function ExtensionProvider({ children }: { children: ReactNode }) {
           ? SENDING_TO_ODOO
           : null,
     };
-  }, [hello, heraRequests, queue, reminderStates, request, user]);
+  }, [hello, heraRequests, odooSync, queue, reminderStates, request, syncSupported, user]);
 
   return (
     <ExtensionContext.Provider value={value}>

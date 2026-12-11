@@ -1,5 +1,6 @@
 import {
   EXTENSION_SOURCE,
+  ODOO_SYNC_CAPABILITY,
   REMINDERS_CAPABILITY,
   isAppMessage,
 } from '../../../src/features/extension/protocol';
@@ -47,6 +48,14 @@ import {
   resolveOrphans,
 } from './odooQueue';
 import { forgetTab, importDetected, setDetected, tabContext } from './odooTasks';
+import { recoverSyncWindow, synchronizeOdoo } from './odooSync';
+import {
+  forgetSyncRecipe,
+  forgetSyncTeaching,
+  saveSyncRecipe,
+  startSyncRecorder,
+  syncRecipeFlags,
+} from './odooSyncRecipes';
 import {
   onPermissionAdded,
   pickerPending,
@@ -153,6 +162,7 @@ async function state(): Promise<ExtensionState> {
     settings,
     odooPermission: await hasOdooPermission(settings.odooOrigin),
     taskSites: await getTaskSites(),
+    odooSyncRecipes: await syncRecipeFlags(),
   };
 }
 
@@ -167,7 +177,7 @@ async function hello(): Promise<ExtensionMessage> {
     version: chrome.runtime.getManifest().version,
     userId: session?.user.id ?? null,
     odooOrigin: (await hasOdooPermission(odooOrigin)) ? odooOrigin : null,
-    capabilities: [REMINDERS_CAPABILITY],
+    capabilities: [REMINDERS_CAPABILITY, ODOO_SYNC_CAPABILITY],
     notifications: await notificationsAllowed(),
   };
 }
@@ -225,6 +235,22 @@ async function handleApp(
   }
   if (message.type === 'reminder-action') {
     await reminderActionFromApp(message.scope, message.reminderId, message.action);
+    return null;
+  }
+  if (message.type === 'odoo-sync') {
+    const requestId = message.requestId;
+    void synchronizeOdoo(message, tabId, origin, (progress) =>
+      toApp({ source: EXTENSION_SOURCE, type: 'odoo-sync-progress', requestId, progress }, tabId),
+    )
+      .then(async (result) => {
+        await toApp(
+          { source: EXTENSION_SOURCE, type: 'odoo-sync-result', requestId, result },
+          tabId,
+        );
+        if (result.imported.length || result.closed.length)
+          await toApp({ source: EXTENSION_SOURCE, type: 'workspace-changed' });
+      })
+      .catch(() => undefined);
     return null;
   }
   if (message.type === 'send-odoo') {
@@ -357,6 +383,11 @@ async function handlePage(request: PopupRequest): Promise<unknown> {
     case 'recipe-remove':
       await removeRecipe(String(request.origin));
       return state();
+    case 'odoo-sync-recorder-start':
+      await startSyncRecorder(request.tabId, request.kind);
+      return null;
+    case 'odoo-sync-recipe-remove':
+      return forgetSyncRecipe(request.kind);
     case 'task-site-remove':
       await removeTaskSite(String(request.origin));
       return state();
@@ -414,6 +445,8 @@ chrome.runtime.onMessage.addListener((raw, sender, respond) => {
     task?: unknown;
     result?: unknown;
     recipe?: unknown;
+    kind?: unknown;
+    token?: unknown;
   };
   if (envelope?.channel === 'page') {
     if (!isExtensionPage(sender) || !envelope.request) return false;
@@ -461,6 +494,15 @@ chrome.runtime.onMessage.addListener((raw, sender, respond) => {
     );
     return true;
   }
+  if (envelope?.channel === 'odoo-sync-recipe-save') {
+    if (sender.id !== chrome.runtime.id || sender.tab?.id === undefined || sender.frameId !== 0)
+      return false;
+    saveSyncRecipe(sender.tab.id, sender.url, envelope.kind, envelope.token, envelope.recipe).then(
+      () => respond({ ok: true, data: null } satisfies PopupResponse),
+      (cause) => respond({ ok: false, error: message(cause) } satisfies PopupResponse),
+    );
+    return true;
+  }
   if (envelope?.channel === 'picker-save') {
     // Only the picker, in the top frame of the tab it was opened in.
     if (sender.id !== chrome.runtime.id || sender.tab?.id === undefined || sender.frameId !== 0)
@@ -484,6 +526,7 @@ chrome.permissions.onAdded.addListener(() => void onPermissionAdded().catch(() =
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   void forgetTab(tabId);
+  void forgetSyncTeaching(tabId);
   void onTabClosed(tabId);
 });
 
@@ -495,6 +538,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 async function startup() {
+  await recoverSyncWindow().catch(() => undefined);
   await chrome.storage.session
     .setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
     .catch(() => undefined);

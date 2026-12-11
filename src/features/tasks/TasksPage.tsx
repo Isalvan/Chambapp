@@ -15,6 +15,7 @@ import { TaskQueue } from './components/TaskQueue';
 import { TaskPagination } from './components/TaskPagination';
 import { ArchivedTaskCards } from './components/ArchivedTaskCards';
 import { TaskNotes } from './components/TaskNotes';
+import { OdooSyncButtons, OdooSyncFeedback } from './components/OdooSyncActions';
 import { taskStatusLabels } from './taskLabels';
 import { archivePageSize, paginate, pickFocus, taskQueue } from './taskQueue';
 import { tx } from '../../i18n/tx';
@@ -109,6 +110,7 @@ export default function TasksPage() {
         title={tx('Tareas')}
         actions={
           <>
+            <OdooSyncButtons />
             <Button icon="download" disabled={!listed.length} onClick={exportTasks}>
               {tx('Exportar CSV')}
             </Button>
@@ -123,6 +125,7 @@ export default function TasksPage() {
           </>
         }
       />
+      <OdooSyncFeedback />
       {error ? (
         <Notice title={tx('No se pudieron cargar las tareas')}>
           <p role="alert">{tx(error.message)}</p>

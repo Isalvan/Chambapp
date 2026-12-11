@@ -15,6 +15,8 @@ export async function answerLocal(op: LocalOperation, userId: string): Promise<u
   const state = localState();
   const current = localSnapshot();
   const open = state === 'abierto' || state === 'sin-datos';
+  if (op.kind === 'listar' && op.odooSync && state === 'sin-clave')
+    return { proyectos: [], tareas: [] };
   if (!open) throw closed();
   switch (op.kind) {
     case 'listar':
@@ -93,6 +95,17 @@ export async function answerLocal(op: LocalOperation, userId: string): Promise<u
       if (!op.partes.every((part) => local.has(part.id)))
         throw new DataError(translateError('PARTE_NO_DISPONIBLE'));
       return executeCommand('imputar_partes', { partes: op.partes }, undefined, userId);
+    }
+    case 'completar-tarea-odoo': {
+      const task = current?.tareas.find((row) => row.id === op.taskId);
+      if (!task || task.eliminado_en || task.archivado_en)
+        throw new DataError(translateError('TAREA_NO_DISPONIBLE'));
+      return executeCommand(
+        'editar_tarea',
+        { id: op.taskId, version: op.version, estado: 'completada' },
+        undefined,
+        userId,
+      );
     }
   }
 }

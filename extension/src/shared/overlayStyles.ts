@@ -40,9 +40,9 @@ li { display: flex; gap: 8px; align-items: baseline; }
 li b { min-width: 130px; font-weight: 500; color: #a9a4ad; }
 li span { color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 label { display: block; font-size: 12px; color: #a9a4ad; margin-bottom: 4px; }
-input { width: 100%; background: #0e0e11; color: #fff; border: 1px solid #353038; border-radius: 8px; padding: 8px 10px;
+input, textarea { width: 100%; background: #0e0e11; color: #fff; border: 1px solid #353038; border-radius: 8px; padding: 8px 10px;
   font-size: 14px; margin-bottom: 12px; }
-input:focus { outline: 2px solid #ff2e56; border-color: transparent; }
+input:focus, textarea:focus { outline: 2px solid #ff2e56; border-color: transparent; }
 .pulse { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ff2e56; margin-right: 6px;
   animation: pulse 1.2s infinite; }
 @keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .25 } }

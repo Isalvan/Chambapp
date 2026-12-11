@@ -57,8 +57,13 @@ export const NO_APP_TAB =
  * Asks the open Chambapp tabs; the first one that can answer wins. Fails when there
  * is no tab, every tab refuses (data locked) or none answers in time.
  */
-export async function askApp<T>(userId: string, op: LocalOperation, timeout = 10_000): Promise<T> {
-  const tabs = await appTabs();
+export async function askApp<T>(
+  userId: string,
+  op: LocalOperation,
+  timeout = 10_000,
+  tabId?: number,
+): Promise<T> {
+  const tabs = (await appTabs()).filter((tab) => tabId === undefined || tab.id === tabId);
   if (!tabs.length) throw new Error(NO_APP_TAB);
   const requestId = crypto.randomUUID();
   return new Promise<T>((resolve, reject) => {
@@ -78,9 +83,10 @@ export async function askApp<T>(userId: string, op: LocalOperation, timeout = 10
         reject(error);
       },
     });
-    void toApp({ source: EXTENSION_SOURCE, type: 'local-request', requestId, userId, op }).catch(
-      () => undefined,
-    );
+    void toApp(
+      { source: EXTENSION_SOURCE, type: 'local-request', requestId, userId, op },
+      tabId,
+    ).catch(() => undefined);
   });
 }
 
