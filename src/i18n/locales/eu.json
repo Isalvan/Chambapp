@@ -2389,5 +2389,18 @@
   "La semana ya cubre hoy · saldo semanal {{0}}": "Asteak gaur estaltzen du jada · asteko saldoa {{0}}",
   "Tarea en curso.": "Zeregina abian.",
   "Pasa la tarea de Pendiente a En curso": "Zeregina Zain egoeratik Abian egoerara pasatzen du",
-  "Pasar a En curso": "Abian jarri"
+  "Pasar a En curso": "Abian jarri",
+  "Buscando versiones en GitHub…": "GitHub-en bertsioak bilatzen…",
+  "Chrome y Edge:": "Chrome eta Edge:",
+  "Chrome/Edge (.zip)": "Chrome/Edge (.zip)",
+  "Firefox (.xpi)": "Firefox (.xpi)",
+  "Firefox:": "Firefox:",
+  "No se ha podido consultar GitHub desde aquí.": "Ezin izan da GitHub kontsultatu hemendik.",
+  "Recarga las pestañas de Chambapp y de Odoo. Cuando se publique una versión arreglada, actualiza igual que siempre.": "Birkargatu Chambapp eta Odoo fitxak. Bertsio konpondua argitaratzen denean, eguneratu beti bezala.",
+  "Si una versión nueva falla, puedes volver a una anterior. La cola de partes pendientes, los ajustes y las recetas se conservan: no quites la extensión, porque eso sí los borra.": "Bertsio berri batek huts egiten badu, aurreko batera itzul zaitezke. Zain dauden parteen ilara, ezarpenak eta errezetak gordetzen dira: ez kendu luzapena, horrek bai ezabatzen baititu.",
+  "Ver todas las versiones en GitHub": "Ikusi bertsio guztiak GitHub-en",
+  "Versiones anteriores": "Aurreko bertsioak",
+  "descarga el .xpi de la versión y ábrelo en Firefox (o en about:addons, rueda dentada → Instalar complemento desde archivo). Acepta la instalación.": "deskargatu bertsioaren .xpi fitxategia eta ireki Firefox-en (edo about:addons-en, engranajea → Instalatu gehigarria fitxategitik). Onartu instalazioa.",
+  "descarga el .zip de la versión, vacía la carpeta donde tienes la extensión (por ejemplo Documentos/chambapp-extension), descomprime ahí el .zip y pulsa Recargar en la tarjeta de Chambapp de la página de extensiones.": "deskargatu bertsioaren .zip fitxategia, hustu luzapena duzun karpeta (adibidez Dokumentuak/chambapp-extension), deskonprimatu bertan .zip-a eta sakatu Birkargatu luzapenen orriko Chambapp txartelean.",
+  "instalada": "instalatuta"
 }

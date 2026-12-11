@@ -560,3 +560,50 @@
   background: color-mix(in srgb, var(--warning) 6%, transparent);
   color: var(--warning);
 }
+
+/* Settings: previous versions, to go back when a new one breaks. */
+.ext-versions {
+  margin-top: 18px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 12px;
+}
+.ext-versions > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.ext-versions__steps {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 12px;
+  padding-left: 20px;
+}
+.ext-versions__list {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.ext-versions__list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.ext-versions__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.ext-versions__badge {
+  margin-left: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+  padding: 1px 8px;
+  color: var(--success);
+  font-size: 0.8em;
+}

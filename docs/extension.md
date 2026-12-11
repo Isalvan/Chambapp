@@ -18,6 +18,26 @@ Sin `VITE_SUPABASE_URL`/`VITE_SUPABASE_PUBLISHABLE_KEY`, `npm run ext:pack:local
 
 Firefox: `npm run ext:pack` descarga la copia firmada por Mozilla de la versión actual de la release [`extension-firmadas`](https://github.com/HERRERA99/Chambapp/releases/tag/extension-firmadas) y comprueba su SHA-256 con `extension/signed-xpi.json` (la guarda en `extension/.signed-cache/`). Si no existe, en desarrollo y en los pull requests sirve un paquete sin firmar con un aviso; en producción (Vercel) y en la publicación (`CHAMBAPP_REQUIRE_SIGNED=1`) el build **falla**. Firma la nueva versión con `npm run ext:sign:firefox`.
 
+### Volver a una versión anterior
+
+Si una versión nueva falla (por ejemplo, el viernes al enviar los partes de la semana), se puede volver a una anterior sin perder nada. Cada versión publicada tiene su release inmutable [`extension-vX.Y.Z`](https://github.com/HERRERA99/Chambapp/releases?q=extension-v&expanded=true) con `chambapp-extension-X.Y.Z.zip` (Chrome/Edge, desde la 0.9.0) y `chambapp-firefox-X.Y.Z.xpi` (firmado por Mozilla). En la app, **Ajustes → Extensión → Versiones anteriores** las lista con su fecha y su descarga; consulta GitHub solo al abrir esa sección y, si la red no deja llegar a GitHub, muestra el enlace a la lista de releases.
+
+- **Chrome/Edge**: descarga el `.zip` de la versión, vacía la carpeta donde tienes la extensión (por ejemplo `Documentos/chambapp-extension`), descomprime ahí el zip y pulsa **Recargar** en la tarjeta de Chambapp de `chrome://extensions` (o `edge://extensions`). Como el manifiesto lleva una clave fija, el ID no cambia y la extensión conserva sus datos aunque cargues otra carpeta.
+- **Firefox**: descarga el `.xpi` de la versión y ábrelo en Firefox, o `about:addons` → rueda dentada → **Instalar complemento desde archivo**. Firefox acepta instalar una versión más antigua del mismo complemento y conserva sus datos.
+- Después recarga las pestañas de Chambapp y de Odoo. Para volver a la última, actualiza como siempre.
+
+**No pulses «Quitar»** (ni desinstales): eso sí borra `chrome.storage.local`, con la cola de partes pendientes, los ajustes, las apps de tareas y las recetas de imputación.
+
+Qué pasa con los datos guardados al volver atrás (comprobado de la 0.9.0 a la 0.14.0):
+
+- **Cola de partes** (`chambapp_odoo_queue_v1`): misma clave y mismos estados en todas las versiones, y cada versión modifica los elementos sin quitarles campos, así que los partes pendientes, con error o «Revisa Odoo» siguen ahí. Un envío que estaba en curso al cambiar de versión queda como error (no llegó a escribir) o «Revisa Odoo» (pudo escribir), igual que tras cerrar el navegador.
+- **Ajustes** (`chambapp_settings_v1`): una versión vieja ignora los ajustes que no conoce.
+- **Apps de tareas y recetas** (`chambapp_task_sites_v1`, desde la 0.11.0): una versión anterior a la 0.11.0 no las usa pero tampoco las toca. Hasta la 0.14.0, al **guardar** una app de tareas o una receta, la versión vieja reescribe la lista con lo que entiende: se pierden la huella de los elementos de las recetas (0.14.0; la receta sigue funcionando por su selector) y las recetas que no sabe leer. Si no guardas nada mientras usas la versión vieja, no se pierde nada.
+- Desde la versión siguiente a la 0.14.0, la extensión conserva al guardar lo que una versión más nueva dejó y ella no entiende (ajustes, apps de tareas y recetas desconocidas), así que volver a ella y luego actualizar de nuevo no pierde datos (`taskSitesToStore` en `extension/src/shared/taskSites.ts`).
+- La app web siempre es la última y detecta lo que sabe hacer la extensión por sus `capabilities`: con una extensión antigua solo dejan de estar las funciones nuevas.
+
+La publicación (`.github/workflows/release.yml`) nunca sobrescribe ni borra los ficheros de una release `extension-vX.Y.Z`; si una ejecución se cortó a medias, la siguiente sube solo el fichero que falte y la saca de borrador. Para blindarlas también frente a borrados manuales, conviene activar en el repositorio las releases inmutables (Settings → General → Releases) o una regla que proteja los tags `extension-v*`. Las releases 0.1.0 a 0.8.0 solo conservan el `.xpi`.
+
 ## Firefox
 
 `npm run ext:build` genera también `extension/dist-firefox`. Es el mismo código con un manifest propio:

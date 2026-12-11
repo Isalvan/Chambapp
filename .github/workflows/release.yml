@@ -285,12 +285,27 @@ jobs:
         run: |
           version=$(node -p "require('./public/downloads/extension.json').version")
           tag="extension-v$version"
+          xpi="chambapp-firefox-$version.xpi"
+          zip="chambapp-extension-$version.zip"
+          cp public/downloads/chambapp-extension-firefox.xpi "$xpi"
+          cp public/downloads/chambapp-extension.zip "$zip"
+          # It is what users install to go back to this version: its files are never
+          # replaced or deleted. A run that stopped half way (release created, a file not
+          # uploaded, or left as a draft) is completed without touching what is there.
           if gh release view "$tag" >/dev/null 2>&1; then
-            echo "La release $tag ya existe."
+            assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
+            for file in "$xpi" "$zip"; do
+              if grep -qxF "$file" <<<"$assets"; then
+                echo "$tag ya tiene $file."
+              else
+                gh release upload "$tag" "$file"
+              fi
+            done
+            if [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true ]; then
+              gh release edit "$tag" --draft=false --latest=false
+            fi
             exit 0
           fi
-          cp public/downloads/chambapp-extension-firefox.xpi "chambapp-firefox-$version.xpi"
-          cp public/downloads/chambapp-extension.zip "chambapp-extension-$version.zip"
           gh release create "$tag" --target "$SHA" --latest=false \
             --title "Extensión de navegador $version" \
             --notes "Extensión de Chambapp $version. Chrome/Edge: chambapp-extension-$version.zip (descomprimir y «Cargar descomprimida»). Firefox: chambapp-firefox-$version.xpi, firmado por Mozilla." \

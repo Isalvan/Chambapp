@@ -2389,5 +2389,18 @@
   "La semana ya cubre hoy · saldo semanal {{0}}": "The week already covers today · weekly balance {{0}}",
   "Tarea en curso.": "Task in progress.",
   "Pasa la tarea de Pendiente a En curso": "Moves the task from Pending to In progress",
-  "Pasar a En curso": "Move to In progress"
+  "Pasar a En curso": "Move to In progress",
+  "Buscando versiones en GitHub…": "Looking for versions on GitHub…",
+  "Chrome y Edge:": "Chrome and Edge:",
+  "Chrome/Edge (.zip)": "Chrome/Edge (.zip)",
+  "Firefox (.xpi)": "Firefox (.xpi)",
+  "Firefox:": "Firefox:",
+  "No se ha podido consultar GitHub desde aquí.": "GitHub could not be reached from here.",
+  "Recarga las pestañas de Chambapp y de Odoo. Cuando se publique una versión arreglada, actualiza igual que siempre.": "Reload the Chambapp and Odoo tabs. When a fixed version is published, update as usual.",
+  "Si una versión nueva falla, puedes volver a una anterior. La cola de partes pendientes, los ajustes y las recetas se conservan: no quites la extensión, porque eso sí los borra.": "If a new version fails, you can go back to a previous one. The queue of pending timesheets, the settings and the recipes are kept: do not remove the extension, because that does delete them.",
+  "Ver todas las versiones en GitHub": "See all versions on GitHub",
+  "Versiones anteriores": "Previous versions",
+  "descarga el .xpi de la versión y ábrelo en Firefox (o en about:addons, rueda dentada → Instalar complemento desde archivo). Acepta la instalación.": "download the version's .xpi and open it in Firefox (or in about:addons, gear icon → Install Add-on From File). Accept the installation.",
+  "descarga el .zip de la versión, vacía la carpeta donde tienes la extensión (por ejemplo Documentos/chambapp-extension), descomprime ahí el .zip y pulsa Recargar en la tarjeta de Chambapp de la página de extensiones.": "download the version's .zip, empty the folder where you keep the extension (for example Documents/chambapp-extension), unzip the .zip there and press Reload on the Chambapp card of the extensions page.",
+  "instalada": "installed"
 }

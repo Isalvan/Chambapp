@@ -224,3 +224,53 @@ export function titleWithReference(title: string, reference: string): string {
   if (!code || title.includes(code)) return title;
   return `[${code}] ${title}`.trim();
 }
+
+const SITE_KEYS = new Set(['origin', 'name', 'page', 'fields', 'imputation', 'updatedAt']);
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * What to store when this version saves `sites`, given what is stored now (`stored`).
+ * A newer version may have written data this one does not understand (a site or a recipe
+ * it cannot read, fields it does not know): when the user goes back to this version, that
+ * data is kept as it was instead of being dropped, so it is still there after updating
+ * again. What this version changed (or removed) is stored as it says.
+ */
+export function taskSitesToStore(stored: unknown, sites: readonly TaskSite[]): unknown[] {
+  const raw = Array.isArray(stored) ? stored : [];
+  const readable = new Map<string, Record<string, unknown>>();
+  const unreadable: Record<string, unknown>[] = [];
+  for (const item of raw) {
+    if (!isObject(item)) continue;
+    const parsed = parseTaskSite(item);
+    if (!parsed) unreadable.push(item);
+    else if (!readable.has(parsed.origin)) readable.set(parsed.origin, item);
+  }
+  const kept = sites.map((site): unknown => {
+    const previous = readable.get(site.origin);
+    if (!previous) return site;
+    if (sameJson(parseTaskSite(previous), parseTaskSite(site))) return previous;
+    const unknown = Object.fromEntries(
+      Object.entries(previous).filter(([key]) => !SITE_KEYS.has(key)),
+    );
+    const before = parseImputeRecipe(previous.imputation);
+    const imputation = site.imputation
+      ? // The same recipe: keep the stored copy, with what this version does not read.
+        sameJson(before, parseImputeRecipe(site.imputation))
+        ? previous.imputation
+        : site.imputation
+      : // A recipe this version cannot read was never shown here, so it was not removed.
+        previous.imputation !== undefined && !before
+        ? previous.imputation
+        : undefined;
+    const { imputation: _ignored, ...rest } = site;
+    void _ignored;
+    return { ...unknown, ...rest, ...(imputation !== undefined ? { imputation } : {}) };
+  });
+  const origins = new Set(sites.map((site) => site.origin));
+  const others = unreadable
+    .filter((item) => typeof item.origin !== 'string' || !origins.has(item.origin))
+    .slice(0, MAX_TASK_SITES);
+  return [...kept, ...others];
+}

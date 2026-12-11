@@ -2389,5 +2389,18 @@
   "La semana ya cubre hoy · saldo semanal {{0}}": "A semana xa cobre hoxe · saldo semanal {{0}}",
   "Tarea en curso.": "Tarefa en curso.",
   "Pasa la tarea de Pendiente a En curso": "Pasa a tarefa de Pendente a En curso",
-  "Pasar a En curso": "Pasar a En curso"
+  "Pasar a En curso": "Pasar a En curso",
+  "Buscando versiones en GitHub…": "Buscando versións en GitHub…",
+  "Chrome y Edge:": "Chrome e Edge:",
+  "Chrome/Edge (.zip)": "Chrome/Edge (.zip)",
+  "Firefox (.xpi)": "Firefox (.xpi)",
+  "Firefox:": "Firefox:",
+  "No se ha podido consultar GitHub desde aquí.": "Non se puido consultar GitHub desde aquí.",
+  "Recarga las pestañas de Chambapp y de Odoo. Cuando se publique una versión arreglada, actualiza igual que siempre.": "Recarga as lapelas de Chambapp e de Odoo. Cando se publique unha versión arranxada, actualiza coma sempre.",
+  "Si una versión nueva falla, puedes volver a una anterior. La cola de partes pendientes, los ajustes y las recetas se conservan: no quites la extensión, porque eso sí los borra.": "Se unha versión nova falla, podes volver a unha anterior. A cola de partes pendentes, os axustes e as receitas consérvanse: non quites a extensión, porque iso si os borra.",
+  "Ver todas las versiones en GitHub": "Ver todas as versións en GitHub",
+  "Versiones anteriores": "Versións anteriores",
+  "descarga el .xpi de la versión y ábrelo en Firefox (o en about:addons, rueda dentada → Instalar complemento desde archivo). Acepta la instalación.": "descarga o .xpi da versión e ábreo en Firefox (ou en about:addons, roda dentada → Instalar complemento desde ficheiro). Acepta a instalación.",
+  "descarga el .zip de la versión, vacía la carpeta donde tienes la extensión (por ejemplo Documentos/chambapp-extension), descomprime ahí el .zip y pulsa Recargar en la tarjeta de Chambapp de la página de extensiones.": "descarga o .zip da versión, baleira o cartafol onde tes a extensión (por exemplo Documentos/chambapp-extension), descomprime alí o .zip e preme Recargar na tarxeta de Chambapp da páxina de extensións.",
+  "instalada": "instalada"
 }

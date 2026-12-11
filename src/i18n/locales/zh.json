@@ -2389,5 +2389,18 @@
   "La semana ya cubre hoy · saldo semanal {{0}}": "本周已覆盖今天 · 本周差额 {{0}}",
   "Tarea en curso.": "任务进行中。",
   "Pasa la tarea de Pendiente a En curso": "将任务从待处理改为进行中",
-  "Pasar a En curso": "改为进行中"
+  "Pasar a En curso": "改为进行中",
+  "Buscando versiones en GitHub…": "正在 GitHub 上查找版本…",
+  "Chrome y Edge:": "Chrome 和 Edge：",
+  "Chrome/Edge (.zip)": "Chrome/Edge (.zip)",
+  "Firefox (.xpi)": "Firefox (.xpi)",
+  "Firefox:": "Firefox：",
+  "No se ha podido consultar GitHub desde aquí.": "无法从这里访问 GitHub。",
+  "Recarga las pestañas de Chambapp y de Odoo. Cuando se publique una versión arreglada, actualiza igual que siempre.": "重新加载 Chambapp 和 Odoo 的标签页。修复版本发布后，照常更新即可。",
+  "Si una versión nueva falla, puedes volver a una anterior. La cola de partes pendientes, los ajustes y las recetas se conservan: no quites la extensión, porque eso sí los borra.": "如果新版本出现问题，可以退回到以前的版本。待提交工时的队列、设置和录制的步骤都会保留：不要移除扩展，因为移除会删除它们。",
+  "Ver todas las versiones en GitHub": "在 GitHub 上查看所有版本",
+  "Versiones anteriores": "以前的版本",
+  "descarga el .xpi de la versión y ábrelo en Firefox (o en about:addons, rueda dentada → Instalar complemento desde archivo). Acepta la instalación.": "下载该版本的 .xpi 并在 Firefox 中打开（或在 about:addons 中点齿轮 → 从文件安装附加组件），然后确认安装。",
+  "descarga el .zip de la versión, vacía la carpeta donde tienes la extensión (por ejemplo Documentos/chambapp-extension), descomprime ahí el .zip y pulsa Recargar en la tarjeta de Chambapp de la página de extensiones.": "下载该版本的 .zip，清空存放扩展的文件夹（例如 文档/chambapp-extension），把 .zip 解压到其中，然后在扩展程序页面的 Chambapp 卡片上点击重新加载。",
+  "instalada": "已安装"
 }

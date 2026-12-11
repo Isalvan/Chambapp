@@ -6,7 +6,13 @@ import { DEFAULT_LOCAL_ORIGIN, normalizeLocalOrigin } from '../shared/backend';
 import type { Backend } from '../shared/backend';
 import type { DateFormat } from '../shared/automation';
 import { cloudAvailable, defaultBackend } from '../shared/cloud';
-import { TASK_SITES_KEY, parseTaskSite, parseTaskSites, upsertTaskSite } from '../shared/taskSites';
+import {
+  TASK_SITES_KEY,
+  parseTaskSite,
+  parseTaskSites,
+  taskSitesToStore,
+  upsertTaskSite,
+} from '../shared/taskSites';
 import type { TaskSite } from '../shared/taskSites';
 
 const SETTINGS_KEY = 'chambapp_settings_v1';
@@ -47,7 +53,11 @@ export async function getSettings(): Promise<Settings> {
 }
 
 async function saveSettings(settings: Settings) {
-  await chrome.storage.local.set({ [SETTINGS_KEY]: settings });
+  // Keeps the settings a newer version stored and this one does not know (going back
+  // to a previous version must not lose them).
+  const stored = (await chrome.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY];
+  const previous = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+  await chrome.storage.local.set({ [SETTINGS_KEY]: { ...previous, ...settings } });
 }
 
 export async function setAutoLock(minutes: AutoLock) {
@@ -98,6 +108,12 @@ export async function setOdooOrigin(value: string | null) {
   await syncDetector();
 }
 
+/** Stores the sites, keeping what a newer version stored and this one cannot read. */
+async function writeTaskSites(sites: readonly TaskSite[]) {
+  const stored = (await chrome.storage.local.get(TASK_SITES_KEY))[TASK_SITES_KEY];
+  await chrome.storage.local.set({ [TASK_SITES_KEY]: taskSitesToStore(stored, sites) });
+}
+
 export async function getTaskSites(): Promise<TaskSite[]> {
   return parseTaskSites((await chrome.storage.local.get(TASK_SITES_KEY))[TASK_SITES_KEY]);
 }
@@ -117,9 +133,7 @@ export async function saveTaskSite(value: unknown): Promise<TaskSite> {
   if (!(await hasOdooPermission(site.origin)))
     throw new Error('Concede el permiso para leer esa web y vuelve a intentarlo.');
   const saved = { ...site, updatedAt: Date.now() };
-  await chrome.storage.local.set({
-    [TASK_SITES_KEY]: upsertTaskSite(await getTaskSites(), saved),
-  });
+  await writeTaskSites(upsertTaskSite(await getTaskSites(), saved));
   await syncDetector();
   return saved;
 }
@@ -127,7 +141,7 @@ export async function saveTaskSite(value: unknown): Promise<TaskSite> {
 /** Forgets the fields of a site, and its permission when nothing else needs it. */
 export async function removeTaskSite(origin: string) {
   const sites = (await getTaskSites()).filter((site) => site.origin !== origin);
-  await chrome.storage.local.set({ [TASK_SITES_KEY]: sites });
+  await writeTaskSites(sites);
   await dropUnusedPermission(origin, await getSettings(), sites);
   await syncDetector();
 }

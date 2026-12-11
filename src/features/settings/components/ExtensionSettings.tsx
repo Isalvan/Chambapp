@@ -3,6 +3,7 @@ import { Button } from '../../../shared/ui/Button';
 import { useExtension } from '../../extension/useExtension';
 import '../../extension/extension.css';
 import { tx } from '../../../i18n/tx';
+import { ExtensionVersions } from './ExtensionVersions';
 
 function Check({ ok, text }: { ok: boolean; text: string }) {
   return (
@@ -58,6 +59,7 @@ export function ExtensionSettings() {
             {extension.available ? tx('Descargar la última versión') : tx('Descargar extensión')}
           </Button>
         </div>
+        <ExtensionVersions installed={extension.available ? extension.version : null} />
       </Panel>
     </section>
   );

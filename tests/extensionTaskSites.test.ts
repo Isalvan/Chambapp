@@ -7,6 +7,7 @@ import {
   patternFromUrl,
   siteNameFromOrigin,
   taskPageKey,
+  taskSitesToStore,
   titleWithReference,
   upsertTaskSite,
 } from '../extension/src/shared/taskSites.ts';
@@ -195,4 +196,86 @@ test('the importer keeps one import per task page of another app', async () => {
   assert.notEqual(other.task.id, first.task.id);
   assert.equal(tasks.length, 2);
   assert.equal((await importTask(input('ABC-1'))).kind, 'existing');
+});
+
+// ---------------------------------------------------------------- going back to a version
+
+test('taskSitesToStore keeps what a newer version stored and this one cannot read', () => {
+  const target = { selector: '#hours', text: '', label: 'Horas' };
+  const recipe = {
+    steps: [
+      { kind: 'fill', target, value: 'hours', future: 'paso nuevo' },
+      { kind: 'fill', target: { ...target, selector: '#desc' }, value: 'description' },
+      { kind: 'save', target: { ...target, selector: '#save' } },
+    ],
+    dateFormat: 'dmy',
+    hoursFormat: 'clock',
+    updatedAt: 5,
+  };
+  const page = { path: ['browse', '*'], hash: [], query: [] };
+  const jiraSite = {
+    origin: jira,
+    name: 'Jira',
+    page,
+    fields: {},
+    imputation: recipe,
+    updatedAt: 1,
+    color: 'azul',
+  };
+  const unreadableRecipe = { steps: [{ kind: 'teleport', target }], updatedAt: 9 };
+  const odoo = 'https://odoo.empresa.com';
+  const odooSite = {
+    origin: odoo,
+    name: 'Odoo',
+    page,
+    fields: {},
+    imputation: unreadableRecipe,
+    updatedAt: 2,
+  };
+  const futureSite = { origin: 'https://linear.app', page: { routes: [] }, name: 'Linear' };
+  const stored = [jiraSite, odooSite, futureSite];
+  const sites = parseTaskSites(stored);
+  assert.equal(sites.length, 2);
+
+  // Nothing changed: everything is stored exactly as it was.
+  assert.deepEqual(taskSitesToStore(stored, sites), stored);
+
+  // A site edited here keeps its unknown fields and the recipe it did not change.
+  const edited = sites.map((site) =>
+    site.origin === jira ? { ...site, name: 'Mi Jira', updatedAt: 3 } : site,
+  );
+  const [jiraAfter, odooAfter, futureAfter] = taskSitesToStore(stored, edited) as Record<
+    string,
+    unknown
+  >[];
+  assert.equal(jiraAfter!.name, 'Mi Jira');
+  assert.equal(jiraAfter!.color, 'azul');
+  assert.deepEqual(jiraAfter!.imputation, recipe);
+  assert.deepEqual(odooAfter, odooSite);
+  assert.deepEqual(futureAfter, futureSite);
+
+  // A recipe removed here is removed; a recipe this version cannot read is kept.
+  const removed = sites.map((site) => {
+    const { imputation: _gone, ...rest } = site;
+    void _gone;
+    return { ...rest, updatedAt: 4 };
+  });
+  const after = taskSitesToStore(stored, removed) as Record<string, unknown>[];
+  assert.equal(after[0]!.imputation, undefined);
+  assert.deepEqual(after[1]!.imputation, unreadableRecipe);
+
+  // A site removed here is removed; unreadable sites stay unless one of the same origin is saved.
+  const onlyOdoo = taskSitesToStore(stored, sites.slice(1)) as Record<string, unknown>[];
+  assert.deepEqual(
+    onlyOdoo.map((site) => site.origin),
+    [odoo, 'https://linear.app'],
+  );
+  const linear = parseTaskSite({ origin: 'https://linear.app', page, fields: {}, updatedAt: 6 })!;
+  assert.deepEqual(
+    (taskSitesToStore(stored, [...sites, linear]) as Record<string, unknown>[]).map(
+      (site) => site.origin,
+    ),
+    [jira, odoo, 'https://linear.app'],
+  );
+  assert.deepEqual(taskSitesToStore(undefined, sites.slice(0, 1)), sites.slice(0, 1));
 });
