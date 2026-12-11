@@ -1,6 +1,6 @@
 {
   "name": "chambapp",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Time tracking, attendance and Odoo/Hera timesheets — cloud or 100% local with Docker.",
   "license": "AGPL-3.0-or-later",
