@@ -12,6 +12,7 @@ import type { Language } from '../../i18n/languages.ts';
 import { msg } from '../../i18n/tx.ts';
 import { readReminderSettings } from '../../domain/reminders.ts';
 import type { ReminderSettings } from '../../domain/reminders.ts';
+import { readAssistantInstructions } from '../../domain/assistantInstructions.ts';
 
 export type ProfileDraft = {
   nombre: string;
@@ -31,6 +32,8 @@ export type ProfileDraft = {
   idioma: Language | '';
   /** preferencias.recordatorios */
   reminders: ReminderSettings;
+  /** preferencias.instrucciones_asistente: sent by the MCP server to assistants. */
+  assistantInstructions: string;
 };
 
 export type ScheduleDraft = {
@@ -69,6 +72,7 @@ export function profileDraft(data: WorkspaceData): ProfileDraft {
     personalAllowance: allowanceText(readPersonalAllowance(data.profile.preferencias)),
     idioma: readLanguagePreference(data.profile.preferencias) ?? '',
     reminders: readReminderSettings(data.profile.preferencias),
+    assistantInstructions: readAssistantInstructions(data.profile.preferencias),
   };
 }
 

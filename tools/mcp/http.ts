@@ -6,7 +6,7 @@
 import { createServer as createHttpServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { createServer } from './tools.ts';
+import { createServer, isInitialize, loadAssistantInstructions } from './tools.ts';
 
 const PORT = Number(process.env.MCP_PORT ?? 8080);
 const MAX_BODY = 1024 * 1024;
@@ -51,7 +51,9 @@ const httpServer = createHttpServer(async (req, res) => {
   } catch (cause) {
     return send(res, 400, rpcError(cause instanceof Error ? cause.message : 'JSON no válido.'));
   }
-  const server = createServer();
+  // Only the opening request carries instructions: the rest do not read the profile.
+  const own = isInitialize(body) ? await loadAssistantInstructions().catch(() => '') : '';
+  const server = createServer(own);
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

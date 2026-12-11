@@ -151,10 +151,16 @@ test('profile drafts retain valid saved preferences and safely default incompati
     personalAllowance: '',
     idioma: '',
     reminders: DEFAULT_REMINDER_SETTINGS,
+    assistantInstructions: '',
   });
   data.profile.preferencias = { workspace: { nested: true }, especialidad: 42 };
   assert.equal(profileDraft(data).workspace, 'Mi Workspace');
   assert.equal(profileDraft(data).especialidad, '');
+  // Instructions for assistants (MCP): trimmed text, anything else is none.
+  data.profile.preferencias = { instrucciones_asistente: '  Partes en una línea.  ' };
+  assert.equal(profileDraft(data).assistantInstructions, 'Partes en una línea.');
+  data.profile.preferencias = { instrucciones_asistente: 42 };
+  assert.equal(profileDraft(data).assistantInstructions, '');
   // Storage mode and backup reminder (Plan 11).
   data.profile.preferencias = { almacenamiento: 'local', aviso_copia_dias: 0 };
   assert.equal(profileDraft(data).almacenamiento, 'local');

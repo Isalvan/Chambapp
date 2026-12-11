@@ -22,6 +22,7 @@ import { VaultSettings } from './components/VaultSettings';
 import { ExtensionSettings } from './components/ExtensionSettings';
 import { CopilotSettings } from './components/CopilotSettings';
 import { CloudCopilotSettings } from './components/CloudCopilotSettings';
+import { AssistantInstructionsSettings } from './components/AssistantInstructionsSettings';
 import { StorageSettings } from './components/StorageSettings';
 import { ServerBackupSettings } from './components/ServerBackupSettings';
 import { isLocalEdition } from '../../lib/edition';
@@ -102,6 +103,7 @@ function SettingsEditor({ data }: { data: WorkspaceData }) {
     profile.idioma !== baseline.idioma ||
     profile.holidays.pais !== baseline.holidays.pais ||
     profile.holidays.region !== baseline.holidays.region;
+  const assistantDirty = profile.assistantInstructions !== baseline.assistantInstructions;
   const storageDirty =
     profile.almacenamiento !== baseline.almacenamiento ||
     profile.avisoCopiaDias !== baseline.avisoCopiaDias;
@@ -169,7 +171,7 @@ function SettingsEditor({ data }: { data: WorkspaceData }) {
       summary: isLocalEdition
         ? tx('Servidor MCP para asistentes')
         : tx('Servidor MCP con token personal'),
-      dirty: false,
+      dirty: assistantDirty,
     },
     {
       id: 'seguridad',
@@ -284,6 +286,7 @@ function SettingsEditor({ data }: { data: WorkspaceData }) {
             asuntos_propios_minutos_anuales: allowance,
             ...(profile.idioma ? { idioma: profile.idioma } : {}),
             recordatorios: profile.reminders,
+            instrucciones_asistente: profile.assistantInstructions.trim(),
           },
         });
         const saved = {
@@ -291,6 +294,7 @@ function SettingsEditor({ data }: { data: WorkspaceData }) {
           nombre: profile.nombre.trim(),
           workspace: profile.workspace.trim(),
           especialidad: profile.especialidad.trim(),
+          assistantInstructions: profile.assistantInstructions.trim(),
         };
         setProfile(saved);
         setBaseline(saved);
@@ -501,6 +505,14 @@ function SettingsEditor({ data }: { data: WorkspaceData }) {
             <ExtensionSettings />
           </div>
           <div hidden={active !== 'copilot'}>
+            <AssistantInstructionsSettings
+              value={profile.assistantInstructions}
+              onChange={(assistantInstructions) => {
+                setProfile((current) => ({ ...current, assistantInstructions }));
+                setMessage(null);
+              }}
+              disabled={saving}
+            />
             {isLocalEdition ? (
               <CopilotSettings visible={active === 'copilot'} />
             ) : (

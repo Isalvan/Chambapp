@@ -37,4 +37,14 @@ export const SHARED_TEXTS = [
   msg('viernes'),
   msg('sábado'),
   msg('domingo'),
+  // Odoo sync errors from the extension, shown in Tasks.
+  msg(
+    'Enseña primero a Chambapp a sincronizar tus tareas (icono de la extensión en Odoo → Tareas).',
+  ),
+  msg('Inicia sesión en Odoo y vuelve a intentarlo.'),
+  msg('Ya hay una sincronización de tareas en marcha.'),
+  msg('El acceso a Odoo ha cambiado. Revisa los ajustes de la extensión.'),
+  msg('No se pudo leer el estado de la tarea en Odoo.'),
+  msg('El enlace o el ID de la tarea de Odoo no es válido.'),
+  msg('El enlace de la tarea pertenece a otro Odoo.'),
 ];

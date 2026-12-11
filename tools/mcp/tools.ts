@@ -32,8 +32,10 @@ import {
   planEntry,
 } from '../../src/domain/overlap.ts';
 import type { OverlapPlan, OverlapStep, PlannedEntry } from '../../src/domain/overlap.ts';
-import { ChambappError, command, loadWorkspace } from './api.ts';
+import { ChambappError, command, loadWorkspace, readAll } from './api.ts';
+import { readAssistantInstructions } from '../../src/domain/assistantInstructions.ts';
 import { gapsOfDay, previousWorkedDay, tasksOfDay } from './insights.ts';
+import { normalize, searchEntries, searchTasks, taskMatchesReference } from './search.ts';
 
 // ---------------------------------------------------------------------------------
 // Formatting and parsing
@@ -88,13 +90,6 @@ function day(text: string | undefined, zone: string) {
   return parsed.toISODate()!;
 }
 
-const normalize = (value: string) =>
-  value
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLowerCase()
-    .trim();
-
 /**
  * By id, exact name or a fragment that matches only one. `exactOnly` (for deletions) skips
  * fragments, so a loose word never picks what gets deleted.
@@ -128,8 +123,30 @@ function pick<T extends { id: string }>(
 
 const findProject = (data: WorkspaceData, ref: string, exactOnly = false) =>
   pick(data.projects, ref, (row) => row.nombre, 'el proyecto', exactOnly);
-const findTask = (data: WorkspaceData, ref: string, exactOnly = false) =>
-  pick(data.tasks, ref, (row) => row.titulo, 'la tarea', exactOnly);
+/** By id, Odoo id ("T123"), Odoo URL, exact title or a title fragment that matches only one. */
+function findTask(data: WorkspaceData, ref: string, exactOnly = false) {
+  const byReference = data.tasks.filter((task) => taskMatchesReference(task, ref));
+  if (byReference.length === 1) return byReference[0]!;
+  if (byReference.length > 1)
+    throw new ChambappError(
+      `Hay varias tareas con la referencia «${ref}»: ${byReference
+        .slice(0, 10)
+        .map((task) => `«${task.titulo}» (${task.id})`)
+        .join(', ')}. Indica el id.`,
+    );
+  return pick(data.tasks, ref, (row) => row.titulo, 'la tarea', exactOnly);
+}
+
+/** Every task a loose reference may mean (for filters, where several are fine). */
+function tasksForFilter(data: WorkspaceData, ref: string) {
+  const exact = data.tasks.filter((task) => taskMatchesReference(task, ref));
+  if (exact.length) return exact;
+  const found = searchTasks(data, { texto: ref, incluir_archivadas: true }, zoneOf(data))
+    .filter((hit) => hit.coincide_en.some((field) => field === 'titulo' || field === 'odoo'))
+    .map((hit) => hit.task);
+  if (!found.length) throw new ChambappError(`No encuentro la tarea «${ref}».`);
+  return found;
+}
 
 function byId<T extends { id: string }>(rows: readonly T[], id: string, kind: string) {
   const row = rows.find((item) => item.id === id);
@@ -335,18 +352,52 @@ async function saveTaskNotes(task: Task, notes: TaskNote[]) {
 const instructions = [
   'Chambapp: fichajes (asistencia), partes de horas por tarea, cronómetro, descansos, proyectos, tareas, calendario y jornada.',
   'Las horas se interpretan en la zona horaria del perfil. Acepta "HH:mm" (hoy), "AAAA-MM-DD HH:mm" o ISO 8601.',
-  'Tareas y proyectos se pueden indicar por id o por nombre (si el nombre es ambiguo la herramienta pide el id).',
+  'Tareas y proyectos se pueden indicar por id o por nombre (si el nombre es ambiguo la herramienta pide el id). Las tareas también por su id de Odoo (T12345) o su URL de Odoo.',
+  'Para localizar una tarea o un parte por cualquier dato (URL, trozo de la descripción o del mensaje, fecha, id…) usa buscar_tareas y buscar_partes.',
   'Los partes no se pueden solapar: si un cambio recorta o divide otros partes, la herramienta devuelve los cambios sin guardar y hay que repetirla con confirmar: true tras enseñárselos al usuario.',
   'Antes de borrar algo, pide confirmación al usuario.',
   'El envío real a Odoo lo hace la extensión del navegador; aquí solo se marca o desmarca un parte como imputado.',
   'Las notas cifradas y las contraseñas no están disponibles.',
+  'Antes de redactar la descripción de un parte o de una tarea, sigue las instrucciones del usuario (más abajo, o con la herramienta instrucciones_usuario si no las tienes). Lo que el usuario pida en la conversación manda sobre ellas.',
 ].join('\n');
 
 let server: McpServer;
 
-/** A server with every tool registered (one per stdio process or per HTTP request). */
-export function createServer() {
-  server = new McpServer({ name: 'chambapp', version: '1.1.0' }, { instructions });
+/** The user's own instructions for assistants (Settings → Copilot); '' when none. */
+export async function loadAssistantInstructions() {
+  const [profile] = await readAll<{ preferencias: WorkspaceData['profile']['preferencias'] }>(
+    'perfiles',
+    'select=preferencias',
+  );
+  return profile ? readAssistantInstructions(profile.preferencias ?? {}) : '';
+}
+
+/** True for a JSON-RPC body that opens a session (the only one that carries instructions). */
+export function isInitialize(body: unknown) {
+  const messages = Array.isArray(body) ? body : [body];
+  return messages.some(
+    (message) =>
+      !!message &&
+      typeof message === 'object' &&
+      (message as { method?: unknown }).method === 'initialize',
+  );
+}
+
+function withUserInstructions(own: string) {
+  return own
+    ? `${instructions}\n\nInstrucciones del usuario (escritas en Chambapp → Ajustes → Copilot; síguelas siempre, salvo que el usuario pida otra cosa en la conversación):\n${own}`
+    : instructions;
+}
+
+/**
+ * A server with every tool registered (one per stdio process or per HTTP request).
+ * `userInstructions` (loadAssistantInstructions) is appended to the server's own.
+ */
+export function createServer(userInstructions = '') {
+  server = new McpServer(
+    { name: 'chambapp', version: '1.3.0' },
+    { instructions: withUserInstructions(userInstructions) },
+  );
   registerTools();
   return server;
 }
@@ -432,6 +483,22 @@ function registerTools() {
         },
         avisos: summary.alerts.map((alert) => alert.label),
       };
+    },
+    { readOnly: true },
+  );
+
+  tool(
+    'instrucciones_usuario',
+    'Instrucciones que el usuario ha escrito para los asistentes en Chambapp → Ajustes → Copilot (por ejemplo, cómo redactar los partes). Léelas antes de crear o editar partes y tareas si no te llegaron al conectar.',
+    {},
+    async (_args, data) => {
+      const own = readAssistantInstructions(data.profile.preferencias);
+      return own
+        ? { instrucciones: own }
+        : {
+            instrucciones: null,
+            nota: 'El usuario no ha escrito instrucciones. Si no te dice otra cosa, imita el estilo de sus últimos partes (listar_partes).',
+          };
     },
     { readOnly: true },
   );
@@ -647,28 +714,97 @@ function registerTools() {
 
   tool(
     'listar_tareas',
-    'Tareas con proyecto, estado, estimación, tiempo consumido e id de Odoo. Filtra por proyecto, estado o texto.',
+    'Tareas con proyecto, estado, estimación, tiempo consumido e id de Odoo. Filtra por proyecto, estado o texto. Para buscar por cualquier campo (URL, fechas, notas…) usa buscar_tareas.',
     {
       proyecto: optionalText.describe('Id o nombre del proyecto.'),
       estado: z.enum(['pendiente', 'en_curso', 'completada']).optional(),
-      buscar: optionalText.describe('Texto en el título, la descripción o el id de Odoo.'),
+      buscar: optionalText.describe(
+        'Texto (palabras en cualquier orden) en el título, la descripción, el id, el id o la URL de Odoo, el proyecto o las notas.',
+      ),
       incluir_archivadas: z.boolean().optional(),
     },
     async ({ proyecto, estado, buscar, incluir_archivadas }, data) => {
       const project = proyecto ? findProject(data, proyecto) : null;
-      const text = buscar ? normalize(buscar) : null;
-      return data.tasks
-        .filter((task) => !project || task.proyecto_id === project.id)
-        .filter((task) => !estado || task.estado === estado)
-        .filter(
-          (task) =>
-            !text ||
-            normalize(`${task.titulo} ${task.descripcion ?? ''} ${task.odoo_id ?? ''}`).includes(
-              text,
-            ),
-        )
-        .map((task) => taskView(task, data))
-        .filter((task) => incluir_archivadas || !task.archivada);
+      return searchTasks(
+        data,
+        { texto: buscar, proyecto_id: project?.id, estado, incluir_archivadas },
+        zoneOf(data),
+      ).map((hit) => taskView(hit.task, data));
+    },
+    { readOnly: true },
+  );
+
+  tool(
+    'buscar_tareas',
+    [
+      'Busca tareas por cualquier dato: id, título, descripción (también parcial, palabras en cualquier orden), id de Odoo (T123 o 123), URL de Odoo, proyecto o cliente, notas temporales o fecha.',
+      'En `texto` vale cualquier cosa; las fechas que contenga (AAAA-MM-DD o DD/MM/AAAA) filtran por día de trabajo, creación o actualización.',
+      'Los demás campos acotan. Devuelve las mejores coincidencias primero, con dónde coincide cada una.',
+    ].join(' '),
+    {
+      texto: optionalText.describe(
+        'Lo que sea: id, título, trozo de la descripción, T12345, URL de Odoo, proyecto, fecha…',
+      ),
+      titulo: optionalText.describe('Palabras que deben estar en el título.'),
+      descripcion: optionalText.describe('Palabras que deben estar en la descripción.'),
+      odoo: optionalText.describe('Id de Odoo (T12345 o 12345) o URL de la tarea en Odoo.'),
+      proyecto: optionalText.describe('Id o nombre del proyecto.'),
+      estado: z.enum(['pendiente', 'en_curso', 'completada']).optional(),
+      fecha: optionalText.describe('Un día concreto (AAAA-MM-DD, "hoy" o "ayer").'),
+      desde: optionalText.describe('AAAA-MM-DD, inclusive.'),
+      hasta: optionalText.describe('AAAA-MM-DD, inclusive.'),
+      fecha_de: z
+        .enum(['cualquiera', 'trabajo', 'creacion', 'actualizacion'])
+        .optional()
+        .describe(
+          'A qué fecha se refieren fecha/desde/hasta: días con partes, creación, última actualización o cualquiera (por defecto).',
+        ),
+      incluir_archivadas: z.boolean().optional(),
+      limite: z.number().int().min(1).max(200).optional(),
+    },
+    async (args, data) => {
+      const zone = zoneOf(data);
+      const project = args.proyecto ? findProject(data, args.proyecto) : null;
+      const single = args.fecha ? day(args.fecha, zone) : undefined;
+      if (
+        !args.texto &&
+        !args.titulo &&
+        !args.descripcion &&
+        !args.odoo &&
+        !project &&
+        !args.estado &&
+        !single &&
+        !args.desde &&
+        !args.hasta
+      )
+        throw new ChambappError('Indica algo que buscar (texto, título, Odoo, proyecto, fecha…).');
+      const hits = searchTasks(
+        data,
+        {
+          texto: args.texto,
+          titulo: args.titulo,
+          descripcion: args.descripcion,
+          odoo: args.odoo,
+          proyecto_id: project?.id,
+          estado: args.estado,
+          desde: single ?? (args.desde ? day(args.desde, zone) : undefined),
+          hasta: single ?? (args.hasta ? day(args.hasta, zone) : undefined),
+          fecha_de: args.fecha_de,
+          incluir_archivadas: args.incluir_archivadas,
+        },
+        zone,
+      );
+      return {
+        total: hits.length,
+        tareas: hits.slice(0, args.limite ?? 50).map((hit) => ({
+          ...taskView(hit.task, data),
+          coincide_en: hit.coincide_en,
+          ultimo_trabajo: hit.ultimo_trabajo,
+          creada: when(hit.task.creado_en, zone),
+          actualizada: when(hit.task.actualizado_en, zone),
+        })),
+        ...(hits.length ? {} : { pista: 'Prueba con menos palabras o incluir_archivadas: true.' }),
+      };
     },
     { readOnly: true },
   );
@@ -692,14 +828,16 @@ function registerTools() {
 
   tool(
     'listar_partes',
-    'Partes de horas (tiempo por tarea) entre dos fechas, del más reciente al más antiguo.',
+    'Partes de horas (tiempo por tarea) entre dos fechas, del más reciente al más antiguo. Para buscar en todo el historial por cualquier dato usa buscar_partes.',
     {
       desde: z.string().optional().describe('AAAA-MM-DD. Por defecto, el lunes de esta semana.'),
       hasta: z.string().optional().describe('AAAA-MM-DD. Por defecto, hoy.'),
       proyecto: optionalText,
-      tarea: optionalText,
+      tarea: optionalText.describe('Id, nombre, id de Odoo o URL de Odoo de la tarea.'),
       odoo: z.enum(['imputado', 'sin_imputar']).optional(),
-      buscar: optionalText.describe('Texto en la descripción o la tarea.'),
+      buscar: optionalText.describe(
+        'Palabras (en cualquier orden) en la descripción, la tarea, su Odoo o el proyecto.',
+      ),
       limite: z.number().int().min(1).max(500).optional(),
     },
     async ({ desde, hasta, proyecto, tarea, odoo, buscar, limite }, data) => {
@@ -707,19 +845,79 @@ function registerTools() {
       const from = desde ? day(desde, zone) : mondayForDate(todayInZone(zone));
       const to = day(hasta, zone);
       const project = proyecto ? findProject(data, proyecto) : null;
-      const task = tarea ? findTask(data, tarea) : null;
-      const text = buscar ? normalize(buscar) : null;
-      const rows = data.entries
-        .filter((entry) => entry.fecha >= from && entry.fecha <= to)
-        .filter((entry) => !project || entry.proyecto_id === project.id)
-        .filter((entry) => !task || entry.tarea_id === task.id)
-        .filter((entry) => !odoo || entry.imputado_en_odoo === (odoo === 'imputado'))
-        .map((entry) => entryView(entry, data))
-        .filter(
-          (entry) =>
-            !text || normalize(`${entry.descripcion ?? ''} ${entry.tarea ?? ''}`).includes(text),
-        );
+      const rows = searchEntries(
+        data,
+        {
+          texto: buscar,
+          tarea_ids: tarea ? tasksForFilter(data, tarea).map((task) => task.id) : undefined,
+          proyecto_id: project?.id,
+          desde: from,
+          hasta: to,
+          odoo,
+        },
+        Date.parse(data.serverTime),
+      ).map((entry) => entryView(entry, data));
       return { desde: from, hasta: to, total: rows.length, partes: rows.slice(0, limite ?? 200) };
+    },
+    { readOnly: true },
+  );
+
+  tool(
+    'buscar_partes',
+    [
+      'Busca partes de horas en todo el historial por cualquier dato: id del parte, mensaje/descripción (también parcial, palabras en cualquier orden), tarea (título, id, id o URL de Odoo), proyecto o cliente, fecha, estado en Odoo, en curso o duración.',
+      'En `texto` vale cualquier cosa; las fechas que contenga (AAAA-MM-DD o DD/MM/AAAA) filtran por el día del parte.',
+      'Devuelve los más recientes primero y el tiempo total de lo encontrado.',
+    ].join(' '),
+    {
+      texto: optionalText.describe(
+        'Lo que sea: id del parte, trozo del mensaje, título de la tarea, T12345, URL de Odoo, proyecto, fecha…',
+      ),
+      descripcion: optionalText.describe('Palabras que deben estar en el mensaje del parte.'),
+      tarea: optionalText.describe(
+        'Id, título (o parte de él), id de Odoo o URL de Odoo de la tarea. Si encaja con varias, se incluyen todas.',
+      ),
+      proyecto: optionalText.describe('Id o nombre del proyecto.'),
+      fecha: optionalText.describe('Un día concreto (AAAA-MM-DD, "hoy" o "ayer").'),
+      desde: optionalText.describe('AAAA-MM-DD, inclusive. Sin él, desde el principio.'),
+      hasta: optionalText.describe('AAAA-MM-DD, inclusive. Sin él, hasta hoy y más allá.'),
+      odoo: z.enum(['imputado', 'sin_imputar']).optional(),
+      en_curso: z.boolean().optional().describe('true: solo el del cronómetro en marcha.'),
+      duracion_min_minutos: z.number().min(0).optional(),
+      duracion_max_minutos: z.number().min(0).optional(),
+      limite: z.number().int().min(1).max(500).optional(),
+    },
+    async (args, data) => {
+      const zone = zoneOf(data);
+      const project = args.proyecto ? findProject(data, args.proyecto) : null;
+      const single = args.fecha ? day(args.fecha, zone) : undefined;
+      const tasks = args.tarea ? tasksForFilter(data, args.tarea) : null;
+      const entries = searchEntries(
+        data,
+        {
+          texto: args.texto,
+          descripcion: args.descripcion,
+          tarea_ids: tasks?.map((task) => task.id),
+          proyecto_id: project?.id,
+          desde: single ?? (args.desde ? day(args.desde, zone) : undefined),
+          hasta: single ?? (args.hasta ? day(args.hasta, zone) : undefined),
+          odoo: args.odoo,
+          en_curso: args.en_curso,
+          duracion_min: args.duracion_min_minutos,
+          duracion_max: args.duracion_max_minutos,
+        },
+        Date.parse(data.serverTime),
+      );
+      const total = entries.reduce((sum, entry) => sum + (entry.duracion_real_segundos ?? 0), 0);
+      return {
+        total: entries.length,
+        tiempo_total: hours(total),
+        ...(tasks && tasks.length > 1
+          ? { tareas_incluidas: tasks.map((task) => ({ id: task.id, titulo: task.titulo })) }
+          : {}),
+        partes: entries.slice(0, args.limite ?? 100).map((entry) => entryView(entry, data)),
+        ...(entries.length ? {} : { pista: 'Prueba con menos palabras o sin filtros de fecha.' }),
+      };
     },
     { readOnly: true },
   );
@@ -901,7 +1099,7 @@ function registerTools() {
 
   tool(
     'crear_parte',
-    'Registra tiempo hecho en una tarea entre dos horas. Si pisa otros partes, el más largo se recorta o divide (pide confirmar).',
+    'Registra tiempo hecho en una tarea entre dos horas. Si pisa otros partes, el más largo se recorta o divide (pide confirmar). Redacta la descripción según las instrucciones del usuario (instrucciones_usuario), salvo que te pida otra cosa.',
     {
       tarea: z.string().describe('Id o nombre de la tarea.'),
       inicio: z.string().describe('"HH:mm" (hoy o `fecha`), "AAAA-MM-DD HH:mm" o ISO.'),
@@ -945,7 +1143,7 @@ function registerTools() {
 
   tool(
     'editar_parte',
-    'Cambia un parte: horas, tarea, descripción o la marca de imputado en Odoo.',
+    'Cambia un parte: horas, tarea, descripción o la marca de imputado en Odoo. Redacta la descripción según las instrucciones del usuario (instrucciones_usuario), salvo que te pida otra cosa.',
     {
       parte_id: z.string(),
       inicio: optionalText,

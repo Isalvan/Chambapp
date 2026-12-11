@@ -12,7 +12,7 @@
 import { createHash, createHmac } from 'node:crypto';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { cloudBackend, withBackend } from './api.ts';
-import { createServer } from './tools.ts';
+import { createServer, isInitialize, loadAssistantInstructions } from './tools.ts';
 
 export const MAX_BODY = 1024 * 1024;
 export const RATE_LIMIT = 120;
@@ -171,7 +171,11 @@ export async function handleCloudMcp(
     config.publishableKey,
     signUserJwt(userId, config.jwtSecret),
   );
-  const server = createServer();
+  // Only the opening request carries instructions: the rest do not read the profile.
+  const own = isInitialize(parsed)
+    ? await withBackend(backend, () => loadAssistantInstructions()).catch(() => '')
+    : '';
+  const server = createServer(own);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
