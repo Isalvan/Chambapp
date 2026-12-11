@@ -28,15 +28,35 @@ test('manual configuration is VS Code mcp.json', () => {
 });
 
 test('containers reach the same port through host.docker.internal', async () => {
-  const { containerMcpUrl, containerInstallLink } =
-    await import('../src/features/settings/copilotMcp.ts');
+  const { containerMcpUrl } = await import('../src/features/settings/copilotMcp.ts');
   assert.equal(containerMcpUrl('http://localhost:47801'), 'http://host.docker.internal:47801/mcp');
-  const link = containerInstallLink('http://127.0.0.1:47800');
-  assert.deepEqual(JSON.parse(decodeURIComponent(link.split('?')[1]!)), {
-    name: 'chambapp-contenedores',
-    type: 'http',
-    url: 'http://host.docker.internal:47800/mcp',
+});
+
+test('VS Code in a dev container: the button adds the 127.0.0.1 server', async () => {
+  // VS Code runs user-profile servers on the PC, where host.docker.internal does not
+  // reach Chambapp: the one-click link must install the normal address.
+  const { mcpSetup } = await import('../src/features/settings/copilotMcp.ts');
+  const origin = 'http://127.0.0.1:47800';
+  for (const client of ['vscode', 'vscode-insiders'] as const) {
+    const box = mcpSetup({ edition: 'local', client, place: 'container', origin });
+    const prefix = `${client}:mcp/install?`;
+    assert.ok(box.installLink?.startsWith(prefix));
+    assert.deepEqual(JSON.parse(decodeURIComponent(box.installLink!.slice(prefix.length))), {
+      name: 'chambapp',
+      type: 'http',
+      url: 'http://127.0.0.1:47800/mcp',
+    });
+    assert.ok(!box.installLink!.includes('host.docker.internal'));
+    assert.equal(box.installLink, mcpSetup({ edition: 'local', client, origin }).installLink);
+  }
+  // By hand: both entries, so it also works pasted in a configuration run in the container.
+  const box = mcpSetup({ edition: 'local', client: 'vscode', place: 'container', origin });
+  const merged = JSON.parse(`{"servers": {"otro": {"url": "x"},\n${box.entry}\n}}`);
+  assert.deepEqual(merged.servers, {
+    otro: { url: 'x' },
+    ...JSON.parse(box.json).servers,
   });
+  assert.deepEqual(Object.keys(merged.servers), ['otro', 'chambapp', 'chambapp-contenedores']);
 });
 
 test('cloud edition: /api/mcp with a token kept by VS Code as a secret input', async () => {
@@ -83,7 +103,7 @@ test('setup guide gives each client its own format', async () => {
   const code = mcpSetup({ edition: 'local', client: 'vscode-insiders', origin });
   assert.ok(code.installLink?.startsWith('vscode-insiders:mcp/install?'));
   const codeBox = mcpSetup({ edition: 'local', client: 'vscode', place: 'container', origin });
-  assert.equal(codeBox.name, 'chambapp-contenedores');
+  assert.equal(codeBox.name, 'chambapp');
   assert.equal(Object.keys(JSON.parse(codeBox.json).servers).length, 2);
 
   // The entry alone pasted inside an existing file gives valid JSON.

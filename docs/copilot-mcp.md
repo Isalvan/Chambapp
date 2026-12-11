@@ -54,10 +54,9 @@ En la nube, estos clientes no saben pedir el token como VS Code, así que va esc
 
 ### Si programas dentro de contenedores (Dev Containers)
 
-Dentro de un contenedor, `127.0.0.1` es el propio contenedor, no tu PC, y VS Code puede ejecutar el servidor MCP (y Copilot) dentro del contenedor de la ventana. Para que funcione en **cualquier** proyecto sin tocar su `devcontainer.json`, añade una segunda entrada que use `host.docker.internal`, el nombre con el que todos los contenedores de Docker Desktop (y Podman, como `host.containers.internal`) llegan a tu PC:
+**VS Code en un dev container:** los servidores de tu perfil de usuario (los que añade el botón y **MCP: Open User Configuration**) VS Code los ejecuta en tu PC aunque la ventana esté dentro del contenedor, así que la dirección buena es la normal, `127.0.0.1`. Por eso en **Ajustes → Copilot** el botón **Añadir a VS Code** añade siempre `chambapp` con `127.0.0.1`, también si eliges «Dentro de un contenedor»: confirmas en VS Code y listo. Desde tu PC, `host.docker.internal` no llega a Chambapp (el puerto solo está publicado en `127.0.0.1`), y por eso una entrada que solo tuviera esa dirección se quedaba sin conectar.
 
-- En **Ajustes → Copilot**, pulsa **Añadir para contenedores**, o
-- pega esto en **MCP: Open User Configuration** (las dos entradas):
+Lo que sí se ejecuta dentro del contenedor (la configuración remota, **MCP: Open Remote User Configuration**, el `.vscode/mcp.json` del proyecto, `customizations.vscode.mcp` del `devcontainer.json` o Copilot CLI dentro del contenedor) tiene que usar `host.docker.internal`, el nombre con el que todos los contenedores de Docker Desktop (y Podman, como `host.containers.internal`) llegan a tu PC. Si configuras a mano, el asistente te da las dos entradas para que valga en cualquier sitio:
 
 ```json
 {
@@ -68,7 +67,7 @@ Dentro de un contenedor, `127.0.0.1` es el propio contenedor, no tu PC, y VS Cod
 }
 ```
 
-En cada ventana funciona una de las dos (en tu PC la primera, en un contenedor la segunda); la otra puede salir con error y se ignora. Para Copilot CLI dentro de un contenedor, usa `http://host.docker.internal:47800/mcp`.
+Funciona la que corresponde a donde se ejecute el servidor (en tu PC la primera, dentro del contenedor la segunda); la otra puede salir con error y se ignora. Para Copilot CLI dentro de un contenedor, usa `http://host.docker.internal:47800/mcp`.
 
 nginx acepta los nombres `host.docker.internal`, `gateway.docker.internal`, `host.containers.internal`, `host.lima.internal` y `172.17.0.1` **solo en `/mcp`**: la app y su API siguen respondiendo únicamente en `127.0.0.1` y `localhost`. Docker Desktop no expone el puerto a tu red local: sigue publicado solo en `127.0.0.1`.
 

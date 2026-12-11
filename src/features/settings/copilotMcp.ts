@@ -55,12 +55,6 @@ export function vscodeInstallLink(origin: string, insiders = false) {
   return `${insiders ? 'vscode-insiders' : 'vscode'}:mcp/install?${encodeURIComponent(JSON.stringify(config))}`;
 }
 
-/** Install link of the entry for containers. */
-export function containerInstallLink(origin: string, insiders = false) {
-  const config = { name: CONTAINER_SERVER, ...containerMcpServerConfig(origin) };
-  return `${insiders ? 'vscode-insiders' : 'vscode'}:mcp/install?${encodeURIComponent(JSON.stringify(config))}`;
-}
-
 /** Id of the VS Code input that holds the personal token of the cloud edition. */
 export const TOKEN_INPUT = 'chambapp-token';
 
@@ -193,19 +187,21 @@ export function mcpSetup({
   const container = place === 'container';
   const url = container ? containerMcpUrl(origin) : mcpUrl(origin);
   if (vscode) {
-    // VS Code's user configuration is the same on the PC and in its dev containers, so
-    // the container entry is added next to the normal one (each works on one side).
-    const name = container ? CONTAINER_SERVER : 'chambapp';
-    const server = container ? containerMcpServerConfig(origin) : mcpServerConfig(origin);
+    // The install link writes to the user profile, and VS Code runs user-profile servers
+    // on this PC even when the window is in a dev container (only the remote/workspace
+    // configuration runs inside it). From the PC host.docker.internal does not reach
+    // Chambapp, so the button always adds the 127.0.0.1 entry. The text to paste by hand
+    // carries both, in case it goes to a configuration that runs inside the container.
+    const server = mcpServerConfig(origin);
     return {
-      name,
-      url,
+      name: 'chambapp',
+      url: mcpUrl(origin),
       json: container ? mcpJson(origin) : pretty({ servers: { chambapp: server } }),
-      entry: entryText(name, server),
+      entry: container
+        ? `${entryText('chambapp', server)},\n${entryText(CONTAINER_SERVER, containerMcpServerConfig(origin))}`
+        : entryText('chambapp', server),
       key: 'servers',
-      installLink: container
-        ? containerInstallLink(origin, insiders)
-        : vscodeInstallLink(origin, insiders),
+      installLink: vscodeInstallLink(origin, insiders),
       tokenInFile: false,
     };
   }
